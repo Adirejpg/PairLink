@@ -103,3 +103,17 @@ describe("nextWordHint", () => {
     expect(nextWordHint(g, ["כוס", "קפה", "בית", "חולים"], "חולים")).toBeNull();
   });
 });
+
+describe("adjective forms", () => {
+  // "רכב חשמלי" links רכב to חשמל: the adjective form is accepted as the noun.
+  const eg = buildGraph([pair("רכב חשמלי", "רכב", "חשמל"), pair("חברת חשמל", "חברה", "חשמל")]);
+  it("accepts the adjective as the noun it comes from", () => {
+    const r = validateMove(eg, ["רכב"], "חשמלי", "חשמל");
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.link.word).toBe("חשמל");
+      expect(r.link.phrase).toBe("רכב חשמלי");
+      expect(r.solved).toBe(true);
+    }
+  });
+});

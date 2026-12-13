@@ -63,7 +63,8 @@ interface Stats {
   lastSolved: string | null;
 }
 
-const dayKey = (date: string) => `pairlink:day:${date}`;
+// Keyed by the puzzle as well as the date, so a corrected puzzle never loads an old chain.
+const dayKey = (p: Puzzle) => `pairlink:day:${p.date}:${p.start}:${p.target}`;
 const STATS_KEY = "pairlink:stats";
 
 function readJson<T>(key: string): T | null {
@@ -93,7 +94,7 @@ export function Game({ graph, puzzle }: Props) {
 
   // Load (or start) today's game.
   useEffect(() => {
-    const saved = readJson<DayState>(dayKey(date));
+    const saved = readJson<DayState>(dayKey(puzzle));
     setState(
       saved ?? {
         links: [],
@@ -107,11 +108,11 @@ export function Game({ graph, puzzle }: Props) {
       },
     );
     setStats((s) => readJson<Stats>(STATS_KEY) ?? s);
-  }, [date]);
+  }, [puzzle]);
 
   useEffect(() => {
-    if (state) localStorage.setItem(dayKey(date), JSON.stringify(state));
-  }, [state, date]);
+    if (state) localStorage.setItem(dayKey(puzzle), JSON.stringify(state));
+  }, [state, puzzle]);
 
   // Clock, until solved.
   useEffect(() => {
