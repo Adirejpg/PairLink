@@ -62,6 +62,7 @@ Run `pnpm typecheck && pnpm test && pnpm data:validate` before every commit.
 
 - `<html lang="he" dir="rtl">`. CSS logical properties only (`margin-inline-start`, `padding-block`, `text-align: start`); no `left`/`right`.
 - Look and feel: colours, radii and shadows are CSS variables at the top of `app/globals.css` (light and dark). The font is Rubik, bundled from `@fontsource-variable/rubik`. Icons are inline SVG in `app/icons.tsx`. Every animation is switched off under `prefers-reduced-motion`.
+- App icon: `python3 scripts/make-icons.py` (Pillow) draws the home-screen icons and favicons into public/. The web manifest is app/manifest.ts; public paths in it and in layout metadata need the base path prefix.
 - Mobile first; test with the native Hebrew keyboard.
 - Labelled inputs, visible focus, feedback through the ARIA live region.
 - No third-party requests (fonts, scripts) without a reason in the PR.
