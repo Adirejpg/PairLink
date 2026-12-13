@@ -1,16 +1,22 @@
 import { GameLoader } from "./Game";
+import { ChainIcon, FlagIcon } from "./icons";
 import { he } from "@/src/i18n/he";
 import { missingPairUrl } from "@/src/lib/report";
 
 export default function Home() {
   return (
     <main className="page">
-      <header className="header">
-        <h1>{he.title}</h1>
+      <header className="masthead">
+        <div className="brand">
+          <span className="brand-mark">
+            <ChainIcon />
+          </span>
+          <h1>{he.title}</h1>
+        </div>
         <p className="tagline">{he.tagline}</p>
       </header>
       <GameLoader />
-      <details className="rules">
+      <details className="rules card">
         <summary>{he.howToPlay}</summary>
         <ul>
           {he.rules.map((r) => (
@@ -19,6 +25,7 @@ export default function Home() {
         </ul>
       </details>
       <p className="report footer-report">
+        <FlagIcon className="icon-sm" />
         <a href={missingPairUrl()} target="_blank" rel="noopener noreferrer">
           {he.reportFooter}
         </a>

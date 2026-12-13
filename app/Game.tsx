@@ -8,6 +8,7 @@ import { type Link, nextWordHint, shortestRoute, validateMove } from "@/src/lib/
 import { addDays, gameDate } from "@/src/lib/dates";
 import type { PairGraph } from "@/src/lib/graph";
 import { missingPairUrl } from "@/src/lib/report";
+import { ArrowIcon, BulbIcon, ChainIcon, CompassIcon, FlagIcon, ShareIcon } from "./icons";
 
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
@@ -30,11 +31,11 @@ export function GameLoader() {
       .catch(() => setFailed(true));
   }, []);
 
-  if (failed) return <p className="message">{he.errors.network}</p>;
-  if (!loaded) return <section className="game" aria-busy="true" />;
+  if (failed) return <p className="message message-error visible">{he.errors.network}</p>;
+  if (!loaded) return <section className="game loading" aria-busy="true"><div className="board card skeleton" /></section>;
   return (
     <>
-      {loaded.puzzle ? <Game graph={loaded.graph} puzzle={loaded.puzzle} /> : <p className="message">{he.noPuzzle}</p>}
+      {loaded.puzzle ? <Game graph={loaded.graph} puzzle={loaded.puzzle} /> : <p className="message visible">{he.noPuzzle}</p>}
       {loaded.wiktionary && <footer className="credits">{he.credits}</footer>}
     </>
   );
@@ -96,11 +97,25 @@ export function Game({ graph, puzzle }: Props) {
   const [stats, setStats] = useState<Stats>({ solved: 0, streak: 0, maxStreak: 0, lastSolved: null });
   const [input, setInput] = useState("");
   const [message, setMessage] = useState<string>("");
+  const [messageKind, setMessageKind] = useState<"info" | "error" | "success">("info");
   // The last word rejected as unknown or unpaired, offered for a missing-pair report.
   const [rejected, setRejected] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [confirmRoute, setConfirmRoute] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  /** Shows a status line; errors also give the input a short shake. */
+  function say(text: string, kind: "info" | "error" | "success" = "info") {
+    setMessage(text);
+    setMessageKind(kind);
+    if (kind === "error" && formRef.current) {
+      const f = formRef.current;
+      f.classList.remove("shake");
+      void f.offsetWidth; // restart the animation
+      f.classList.add("shake");
+    }
+  }
 
   // Load (or start) today's game.
   useEffect(() => {
@@ -140,7 +155,7 @@ export function Game({ graph, puzzle }: Props) {
     [wantRoute, graph, chainText, target],
   );
 
-  if (!state) return <section className="game" aria-busy="true" />;
+  if (!state) return <section className="game loading" aria-busy="true"><div className="board card skeleton" /></section>;
 
   const chain = [start, ...state.links.map((l) => l.word)];
   const solved = state.solvedAt !== null;
@@ -155,7 +170,7 @@ export function Game({ graph, puzzle }: Props) {
     inputRef.current?.focus();
     if (!result.ok) {
       setState({ ...state, attempts });
-      setMessage(he.errors[result.error]);
+      say(he.errors[result.error], "error");
       setRejected(result.error === "unknown_word" || result.error === "no_pair" ? word : null);
       return;
     }
@@ -179,14 +194,14 @@ export function Game({ graph, puzzle }: Props) {
     setState(next);
     setInput("");
     setRejected(null);
-    setMessage(result.solved ? he.solvedTitle : "");
+    say(""); // a solve is celebrated by the result card
   }
 
   function askHint() {
     if (!state || state.hintUsed || solved) return;
     const word = nextWordHint(graph, chain, target);
     if (!word) {
-      setMessage(he.hintNone);
+      say(he.hintNone);
       return;
     }
     setState({ ...state, hintUsed: true, hintLetter: word[0] });
@@ -212,61 +227,77 @@ export function Game({ graph, puzzle }: Props) {
       state.hintUsed, state.routeWords ?? 0);
     try {
       await navigator.clipboard.writeText(text);
-      setMessage(he.copied);
+      say(he.copied, "success");
     } catch {
-      setMessage(text);
+      say(text);
     }
   }
 
+  const revealed = state.routeRevealed ?? 0;
+  const parSteps = puzzle.par;
+
   return (
     <section className="game">
-      <p className="puzzle-number">{he.puzzleNumber(number)}</p>
+      <div className="board card">
+        <div className="board-top">
+          <span className="badge">{he.puzzleNumber(number)}</span>
+          {parSteps ? <span className="par">{he.parLabel(parSteps)}</span> : null}
+        </div>
 
-      <div className="endpoints">
-        <div className="endpoint">
-          <span className="label">{he.startLabel}</span>
-          <span className="word start">{start}</span>
+        <div className="endpoints">
+          <div className="tile tile-start">
+            <span className="tile-label">{he.startLabel}</span>
+            <span className="tile-word">{start}</span>
+          </div>
+          <div className="bridge" aria-hidden="true">
+            <span className="bridge-line" />
+            <ChainIcon className="bridge-icon" />
+            <span className="bridge-line" />
+          </div>
+          <div className={`tile tile-target${solved ? " reached" : ""}`}>
+            <span className="tile-label">{he.targetLabel}</span>
+            <span className="tile-word">{target}</span>
+          </div>
         </div>
-        <span className="arrow" aria-hidden="true">
-          ←
-        </span>
-        <div className="endpoint">
-          <span className="label">{he.targetLabel}</span>
-          <span className="word target">{target}</span>
-        </div>
+
+        <dl className="stats">
+          <div className="stat">
+            <dt>{he.attempts}</dt>
+            <dd>{state.attempts}</dd>
+          </div>
+          <div className="stat">
+            <dt>{he.time}</dt>
+            <dd>{formatTime(elapsed)}</dd>
+          </div>
+          <div className="stat">
+            <dt>{he.steps}</dt>
+            <dd>{state.links.length}</dd>
+          </div>
+        </dl>
       </div>
 
-      <dl className="stats">
-        <div>
-          <dt>{he.attempts}</dt>
-          <dd>{state.attempts}</dd>
-        </div>
-        <div>
-          <dt>{he.time}</dt>
-          <dd>{formatTime(elapsed)}</dd>
-        </div>
-        <div>
-          <dt>{he.steps}</dt>
-          <dd>{state.links.length}</dd>
-        </div>
-      </dl>
-
-      <ol className="chain">
-        <li className="link first">
-          <span className="word start">{start}</span>
+      <ol className="chain" aria-label={he.chainLabel}>
+        <li className="node node-start">
+          <span className="bead">{start}</span>
         </li>
-        {state.links.map((l) => (
-          <li key={l.word} className={`link${l.word === target ? " done" : ""}`}>
-            <span className="word">{l.word}</span>
-            <span className="via">
-              {he.linkedVia} <strong>{l.phrase}</strong>
+        {state.links.map((l, i) => (
+          <li key={l.word} className={`node${l.word === target ? " node-target" : ""}`} style={{ ["--i" as string]: i }}>
+            <span className="connector">
+              <span className="phrase">{l.phrase}</span>
             </span>
+            <span className="bead">{l.word}</span>
           </li>
         ))}
+        {!solved && (
+          <li className="node node-next" aria-hidden="true">
+            <span className="connector" />
+            <span className="bead bead-ghost">?</span>
+          </li>
+        )}
       </ol>
 
       {!solved && (
-        <form className="move" onSubmit={submit}>
+        <form ref={formRef} className="move" onSubmit={submit} onAnimationEnd={() => formRef.current?.classList.remove("shake")}>
           <label htmlFor="word" className="visually-hidden">
             {he.inputLabel}
           </label>
@@ -284,18 +315,20 @@ export function Game({ graph, puzzle }: Props) {
             enterKeyHint="send"
             autoFocus
           />
-          <button type="submit" disabled={!input.trim()}>
-            {he.submit}
+          <button type="submit" className="submit" disabled={!input.trim()} aria-label={he.submit}>
+            <span className="submit-text">{he.submit}</span>
+            <ArrowIcon className="icon" />
           </button>
         </form>
       )}
 
-      <p className="message" role="status" aria-live="polite">
+      <p className={`message message-${messageKind}${message ? " visible" : ""}`} role="status" aria-live="polite">
         {message}
       </p>
 
       {rejected && !solved && (
         <p className="report">
+          <FlagIcon className="icon-sm" />
           <a href={missingPairUrl(rejected, chain)} target="_blank" rel="noopener noreferrer">
             {he.reportMissing}
           </a>
@@ -303,74 +336,112 @@ export function Game({ graph, puzzle }: Props) {
       )}
 
       {!solved && (
-        <div className="hint">
+        <div className="helpers">
           {state.hintLetter ? (
-            <p>{he.hintText(state.hintLetter)}</p>
+            <p className="hint-letter">
+              <BulbIcon className="icon-sm" />
+              {he.hintText(state.hintLetter)}
+            </p>
           ) : (
-            <button type="button" className="secondary" onClick={askHint} disabled={state.hintUsed}>
+            <button type="button" className="ghost" onClick={askHint} disabled={state.hintUsed}>
+              <BulbIcon className="icon-sm" />
               {he.hintButton}
+            </button>
+          )}
+          {route && route.length > revealed && !confirmRoute && (
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => (state.routeShown ? revealNext() : setConfirmRoute(true))}
+            >
+              <CompassIcon className="icon-sm" />
+              {state.routeShown ? he.routeNext : he.routeButton}
             </button>
           )}
         </div>
       )}
 
-      {!solved && route && route.length > 0 && (
-        <div className="route">
-          {(state.routeRevealed ?? 0) > 0 && (
-            <>
-              <p className="route-title">{he.routeTitle(route.length)}</p>
-              <ol className="route-steps">
-                {route.slice(0, state.routeRevealed).map((l) => (
-                  <li key={l.word}>
-                    <span className="word">{l.word}</span>
-                    <span className="via">
-                      {he.linkedVia} <strong>{l.phrase}</strong>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-              {route.length > (state.routeRevealed ?? 0) && (
-                <p className="route-remaining">{he.routeRemaining(route.length - (state.routeRevealed ?? 0))}</p>
-              )}
-            </>
-          )}
-          {confirmRoute ? (
-            <div className="route-confirm">
-              <p>{he.routeConfirm}</p>
-              <button type="button" onClick={revealNext}>
-                {he.routeYes}
-              </button>
-              <button type="button" className="secondary" onClick={() => setConfirmRoute(false)}>
-                {he.routeNo}
-              </button>
-            </div>
-          ) : (
-            (state.routeRevealed ?? 0) < route.length && (
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => (state.routeShown ? revealNext() : setConfirmRoute(true))}
-              >
-                {state.routeShown ? he.routeNext : he.routeButton}
-              </button>
-            )
-          )}
+      {!solved && confirmRoute && (
+        <div className="route-confirm card">
+          <p>{he.routeConfirm}</p>
+          <div className="row">
+            <button type="button" onClick={revealNext}>
+              {he.routeYes}
+            </button>
+            <button type="button" className="ghost" onClick={() => setConfirmRoute(false)}>
+              {he.routeNo}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!solved && route && revealed > 0 && (
+        <div className="route card">
+          <p className="route-title">
+            <CompassIcon className="icon-sm" />
+            {he.routeTitle(route.length)}
+          </p>
+          <ol className="route-steps">
+            {route.slice(0, revealed).map((l) => (
+              <li key={l.word}>
+                <span className="bead bead-small">{l.word}</span>
+                <span className="phrase">{l.phrase}</span>
+              </li>
+            ))}
+          </ol>
+          {route.length > revealed && <p className="route-remaining">{he.routeRemaining(route.length - revealed)}</p>}
         </div>
       )}
 
       {solved && (
-        <div className="result">
-          <p>{he.solvedText(state.links.length, state.par ?? state.links.length)}</p>
+        <div className="result card">
+          <div className="confetti" aria-hidden="true">
+            {Array.from({ length: 18 }, (_, i) => (
+              <span key={i} style={{ ["--i" as string]: i }} />
+            ))}
+          </div>
+          <p className="result-title">{he.solvedTitle}</p>
+          <p className="result-text">{he.solvedText(state.links.length, state.par ?? state.links.length)}</p>
+          <dl className="result-stats">
+            <div>
+              <dt>{he.attempts}</dt>
+              <dd>{state.attempts}</dd>
+            </div>
+            <div>
+              <dt>{he.time}</dt>
+              <dd>{formatTime(elapsed)}</dd>
+            </div>
+            <div>
+              <dt>{he.steps}</dt>
+              <dd>
+                {state.links.length}
+                <small> / {state.par ?? state.links.length}</small>
+              </dd>
+            </div>
+          </dl>
           {state.solution && (
-            <p className="solution">
-              {he.shortestPath}: {state.solution.join(" · ")}
-            </p>
+            <div className="solution">
+              <p className="solution-label">{he.shortestPath}</p>
+              <ol className="solution-path">
+                {state.solution.map((w) => (
+                  <li key={w} className="bead bead-small">
+                    {w}
+                  </li>
+                ))}
+              </ol>
+            </div>
           )}
-          <button type="button" onClick={share}>
+          <button type="button" className="share" onClick={share}>
+            <ShareIcon className="icon" />
             {he.share}
           </button>
           <p className="streak">
-            {he.played}: {stats.solved} · {he.streak}: {stats.streak}
+            <span>
+              {he.played}: <strong>{stats.solved}</strong>
+            </span>
+            <span>
+              {he.streak}: <strong>{stats.streak}</strong>
+            </span>
           </p>
         </div>
       )}

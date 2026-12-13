@@ -7,6 +7,8 @@ export const he = {
   puzzleNumber: (n: number) => `חידה #${n}`,
   startLabel: "מילת פתיחה",
   targetLabel: "מילת יעד",
+  parLabel: (n: number) => `שיא: ${n} צעדים`,
+  chainLabel: "השרשרת שלך",
   inputLabel: "המילה הבאה בשרשרת",
   inputPlaceholder: "הקלידו מילה",
   submit: "הוספה",
