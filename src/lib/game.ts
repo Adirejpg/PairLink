@@ -1,0 +1,77 @@
+// Move validation and hints (SPEC §4, §9). Shared by the API routes and the tests.
+import { type PairGraph, bfs, hasEdge, phraseFor, resolveWord } from "./graph";
+import { isSingleHebrewWord, wordKey } from "./normalize";
+
+export type MoveError =
+  | "not_single_word"
+  | "unknown_word"
+  | "already_in_chain"
+  | "start_word_used"
+  | "no_pair"
+  | "bad_chain";
+
+export interface Link {
+  word: string; // display form
+  linkedTo: string; // display form of the chain word it pairs with
+  phrase: string;
+}
+
+export type MoveResult =
+  | { ok: true; link: Link; solved: boolean }
+  | { ok: false; error: MoveError };
+
+/** Chain words the next word may pair with: the start word for the first move, then everything else. */
+function eligible(chainKeys: string[]): string[] {
+  return chainKeys.length === 1 ? [chainKeys[0]] : chainKeys.slice(1);
+}
+
+/** Validates one move against a chain given as display words, start word first. */
+export function validateMove(g: PairGraph, chain: string[], input: string, target: string): MoveResult {
+  const chainKeys = chain.map(wordKey);
+  if (chainKeys.length === 0 || !chainKeys.every((k) => g.adj.has(k))) return { ok: false, error: "bad_chain" };
+  if (!isSingleHebrewWord(input)) return { ok: false, error: "not_single_word" };
+  const w = resolveWord(g, input);
+  if (w === null) return { ok: false, error: "unknown_word" };
+  if (chainKeys.includes(w)) return { ok: false, error: "already_in_chain" };
+  // Prefer the most recently added word, so the chain reads naturally.
+  const partner = [...eligible(chainKeys)].reverse().find((c) => hasEdge(g, c, w));
+  if (!partner) {
+    const onlyStart = chainKeys.length > 1 && hasEdge(g, chainKeys[0], w);
+    return { ok: false, error: onlyStart ? "start_word_used" : "no_pair" };
+  }
+  return {
+    ok: true,
+    link: { word: g.display.get(w)!, linkedTo: g.display.get(partner)!, phrase: phraseFor(g, partner, w)! },
+    solved: w === wordKey(target),
+  };
+}
+
+/** Replays a whole chain; true when every word after the start is a legal move. */
+export function isValidChain(g: PairGraph, chain: string[], target: string): boolean {
+  for (let i = 1; i < chain.length; i++) {
+    const r = validateMove(g, chain.slice(0, i), chain[i], target);
+    if (!r.ok) return false;
+    if (r.solved && i !== chain.length - 1) return false;
+  }
+  return chain.length > 0 && g.adj.has(wordKey(chain[0]));
+}
+
+/**
+ * The next word on a shortest route from the current chain to the target, or null when the
+ * target is already in the chain or unreachable. The hint shows its first letter only.
+ */
+export function nextWordHint(g: PairGraph, chain: string[], target: string): string | null {
+  const chainKeys = chain.map(wordKey);
+  const t = wordKey(target);
+  if (chainKeys.includes(t)) return null;
+  const start = chainKeys[0];
+  const { dist } = bfs(g, [t], new Set([start]));
+  let best: string | null = null;
+  for (const c of eligible(chainKeys)) {
+    for (const n of g.adj.get(c) ?? []) {
+      if (chainKeys.includes(n) || !dist.has(n)) continue;
+      if (best === null || dist.get(n)! < dist.get(best)! || (dist.get(n) === dist.get(best) && n < best)) best = n;
+    }
+  }
+  return best === null ? null : g.display.get(best)!;
+}

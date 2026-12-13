@@ -1,0 +1,103 @@
+// Daily puzzle generation (SPEC §6, §8). Deterministic: same data + same dates = same puzzles.
+import type { Puzzle } from "./data";
+import { addDays, weekday } from "./dates";
+import { type PairGraph, bfs, checkPuzzle } from "./graph";
+import { wordKey } from "./normalize";
+
+export const MIN_START_DEGREE = 3;
+export const MIN_TARGET_DEGREE = 2;
+export const RECENT_WINDOW_DAYS = 60;
+
+/** Desired par by day of week (Israeli week starts on Sunday): harder toward the weekend. */
+export function desiredPar(date: string): number {
+  const d = weekday(date);
+  if (d <= 1) return 3; // Sun, Mon
+  if (d <= 4) return 4; // Tue-Thu
+  return 5; // Fri, Sat
+}
+
+function seededRandom(seed: string): () => number {
+  let h = 1779033703 ^ seed.length;
+  for (let i = 0; i < seed.length; i++) {
+    h = Math.imul(h ^ seed.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  return () => {
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  };
+}
+
+function shuffle<T>(items: T[], rand: () => number): T[] {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** One puzzle for `date`, avoiding words in `recent`. Returns null if the graph has no fit. */
+export function generatePuzzle(g: PairGraph, date: string, number: number, recent: Set<string>): Puzzle | null {
+  const rand = seededRandom(`pairlink:${date}`);
+  const want = desiredPar(date);
+  const deg = (k: string) => g.adj.get(k)?.size ?? 0;
+  const starts = shuffle(
+    [...g.adj.keys()].filter((k) => deg(k) >= MIN_START_DEGREE && !recent.has(k)).sort(),
+    rand,
+  );
+  // Try the wanted par first, then fall back toward easier and harder ones within 3..5.
+  for (const par of [want, want - 1, want + 1, want - 2, want + 2].filter((p) => p >= 3 && p <= 5)) {
+    for (const s of starts) {
+      const firstMoves = [...g.adj.get(s)!];
+      const { dist } = bfs(g, firstMoves, new Set([s]));
+      const targets = [...dist.entries()]
+        .filter(([t, d]) => d + 1 === par && deg(t) >= MIN_TARGET_DEGREE && !recent.has(t) && !g.adj.get(s)!.has(t))
+        .map(([t]) => t)
+        .sort();
+      for (const t of shuffle(targets, rand)) {
+        const check = checkPuzzle(g, s, t);
+        if (check.winnable && check.par === par && check.solution) {
+          return {
+            number,
+            date,
+            start: g.display.get(s)!,
+            target: g.display.get(t)!,
+            par,
+            solution: check.solution.map((k) => g.display.get(k)!),
+          };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Appends `days` puzzles after the last existing one (or from `firstDate` when there are none).
+ * Existing puzzles are never changed: published puzzles are immutable.
+ */
+export function extendSchedule(g: PairGraph, existing: Puzzle[], days: number, firstDate: string): Puzzle[] {
+  const out = [...existing];
+  for (let i = 0; i < days; i++) {
+    const last = out[out.length - 1];
+    const date = last ? addDays(last.date, 1) : firstDate;
+    const number = last ? last.number + 1 : 1;
+    // Avoid recently used words, relaxing the window when the graph is too small for it.
+    let puzzle: Puzzle | null = null;
+    for (const window of [RECENT_WINDOW_DAYS, 21, 7, 0]) {
+      const recent = new Set<string>();
+      for (const p of window > 0 ? out.slice(-window) : []) {
+        recent.add(wordKey(p.start));
+        recent.add(wordKey(p.target));
+      }
+      puzzle = generatePuzzle(g, date, number, recent);
+      if (puzzle) break;
+    }
+    if (!puzzle) throw new Error(`No winnable puzzle found for ${date}`);
+    out.push(puzzle);
+  }
+  return out;
+}
