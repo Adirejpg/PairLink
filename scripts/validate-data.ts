@@ -61,7 +61,7 @@ for (const a of [...impliedAliases(pairs), ...aliases]) {
   aliasTarget.set(ak, bk);
 }
 
-// Puzzles: today and later must satisfy the winnability invariant
+// Puzzles: future ones must satisfy the winnability invariant
 const puzzles = JSON.parse(readFileSync(path.join(DATA, "puzzles.json"), "utf8")) as Puzzle[];
 const today = gameDate();
 puzzles.forEach((p, i) => {
@@ -73,7 +73,8 @@ puzzles.forEach((p, i) => {
     : check.par !== p.par
       ? `par is now ${check.par}, file says ${p.par}`
       : null;
-  if (problem) (p.date >= today ? errors : warnings).push(`puzzle #${p.number} ${p.date}: ${problem}`);
+  // Today's puzzle is already being played, so a problem there is a warning: it can't be changed now.
+  if (problem) (p.date > today ? errors : warnings).push(`puzzle #${p.number} ${p.date}: ${problem}`);
 });
 const future = puzzles.filter((p) => p.date >= today).length;
 if (future < 14) warnings.push(`only ${future} puzzles left from today; run pnpm puzzles:generate`);

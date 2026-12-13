@@ -1,0 +1,24 @@
+name: חסר צירוף (missing pair)
+description: A phrase that should have worked in the game but was rejected
+title: "חסר צירוף: "
+labels: ["missing-pair"]
+body:
+  - type: input
+    id: phrase
+    attributes:
+      label: הצירוף (the phrase)
+      description: שתי המילים, למשל ״רכב חשמלי״
+    validations:
+      required: true
+  - type: input
+    id: word
+    attributes:
+      label: המילה שהקלדתי (the word I typed)
+  - type: input
+    id: chain
+    attributes:
+      label: השרשרת באותו רגע (the chain at that moment)
+  - type: textarea
+    id: notes
+    attributes:
+      label: הערות (notes)

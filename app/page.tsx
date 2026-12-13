@@ -1,5 +1,6 @@
 import { GameLoader } from "./Game";
 import { he } from "@/src/i18n/he";
+import { missingPairUrl } from "@/src/lib/report";
 
 export default function Home() {
   return (
@@ -17,6 +18,11 @@ export default function Home() {
           ))}
         </ul>
       </details>
+      <p className="report footer-report">
+        <a href={missingPairUrl()} target="_blank" rel="noopener noreferrer">
+          {he.reportFooter}
+        </a>
+      </p>
     </main>
   );
 }

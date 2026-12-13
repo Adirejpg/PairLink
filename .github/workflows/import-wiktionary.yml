@@ -1,0 +1,63 @@
+name: Import Wiktionary pairs
+# Downloads the latest Hebrew Wiktionary dump, adds its two-word phrases to data/pairs.csv,
+# rebuilds the puzzles after today, and opens a pull request for review. Run it by hand from
+# the Actions tab, or let it run on the 2nd of each month.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 2 * *"
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: wiktionary-import
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash  # with pipefail, so a failed step behind | tee still fails
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Download the Hebrew Wiktionary dump
+        run: curl -fsSL --retry 3 -o hewiktionary.xml.bz2 https://dumps.wikimedia.org/hewiktionary/latest/hewiktionary-latest-pages-articles.xml.bz2
+      - name: Import two-word phrases
+        run: bzcat hewiktionary.xml.bz2 | pnpm -s data:import-wiktionary | tee import-summary.txt
+      - name: Rebuild puzzles after today
+        run: pnpm -s puzzles:generate 365 --regenerate-future | tee -a import-summary.txt
+      - name: Check the data
+        run: pnpm -s data:validate 2>&1 | tee -a import-summary.txt
+      - run: pnpm test
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- data; then
+            echo "No new pairs from Wiktionary." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="wiktionary-import-$(date -u +%Y-%m-%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add data
+          git commit -q -m "data: import two-word phrases from Hebrew Wiktionary"
+          git push -f origin "$branch"
+          {
+            echo "New pairs from Hebrew Wiktionary (CC BY-SA 4.0). Merge on the day it was opened: puzzles after that day were rebuilt."
+            echo
+            echo '```'
+            cat import-summary.txt
+            echo '```'
+          } > pr-body.md
+          if ! gh pr create --base main --head "$branch" --title "Import pairs from Hebrew Wiktionary ($(date -u +%Y-%m-%d))" --body-file pr-body.md; then
+            echo "Could not open the pull request automatically. Open it here: ${{ github.server_url }}/${{ github.repository }}/compare/main...$branch?expand=1" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          cat pr-body.md >> "$GITHUB_STEP_SUMMARY"

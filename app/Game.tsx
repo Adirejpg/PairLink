@@ -7,6 +7,7 @@ import type { Puzzle } from "@/src/lib/data";
 import { type Link, nextWordHint, validateMove } from "@/src/lib/game";
 import { addDays, gameDate } from "@/src/lib/dates";
 import type { PairGraph } from "@/src/lib/graph";
+import { missingPairUrl } from "@/src/lib/report";
 
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
@@ -89,6 +90,8 @@ export function Game({ graph, puzzle }: Props) {
   const [stats, setStats] = useState<Stats>({ solved: 0, streak: 0, maxStreak: 0, lastSolved: null });
   const [input, setInput] = useState("");
   const [message, setMessage] = useState<string>("");
+  // The last word rejected as unknown or unpaired, offered for a missing-pair report.
+  const [rejected, setRejected] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -137,6 +140,7 @@ export function Game({ graph, puzzle }: Props) {
     if (!result.ok) {
       setState({ ...state, attempts });
       setMessage(he.errors[result.error]);
+      setRejected(result.error === "unknown_word" || result.error === "no_pair" ? word : null);
       return;
     }
     const next: DayState = { ...state, attempts, links: [...state.links, result.link], hintLetter: null };
@@ -157,6 +161,7 @@ export function Game({ graph, puzzle }: Props) {
     }
     setState(next);
     setInput("");
+    setRejected(null);
     setMessage(result.solved ? he.solvedTitle : "");
   }
 
@@ -256,6 +261,14 @@ export function Game({ graph, puzzle }: Props) {
       <p className="message" role="status" aria-live="polite">
         {message}
       </p>
+
+      {rejected && !solved && (
+        <p className="report">
+          <a href={missingPairUrl(rejected, chain)} target="_blank" rel="noopener noreferrer">
+            {he.reportMissing}
+          </a>
+        </p>
+      )}
 
       {!solved && (
         <div className="hint">
