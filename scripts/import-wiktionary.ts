@@ -79,17 +79,26 @@ function partOfSpeech(text: string): string | null {
   return m ? clean(m[1].replace(/\[\[|\]\]/g, "")).trim() || null : null;
 }
 
+/** Single-word entries: full spellings, plus a map from the spelling without vowel letters. */
+interface Lexicon {
+  full: Set<string>;
+  fromShort: Map<string, string>;
+}
+
+const known = (lex: Lexicon, w: string) => lex.full.has(wordKey(w)) || lex.fromShort.has(wordKey(w));
+/** The full spelling of a known word (משקפים -> משקפיים), or the word as given. */
+const toFull = (lex: Lexicon, w: string) => lex.fromShort.get(wordKey(w)) ?? w;
+
 /** Maps a phrase token to the base form that has its own entry, when one is clear. */
-function baseForm(token: string, position: 0 | 1, singleWords: Set<string>): string {
-  const has = (w: string) => singleWords.has(wordKey(w));
-  if (has(token)) return token;
+function baseForm(token: string, position: 0 | 1, lex: Lexicon): string {
+  if (known(lex, token)) return toFull(lex, token);
   if (position === 0) {
     // construct state: ארוחת -> ארוחה, שיעורי -> שיעורים
-    if (token.endsWith("ת") && has(token.slice(0, -1) + "ה")) return token.slice(0, -1) + "ה";
-    if (token.endsWith("י") && has(token + "ם")) return token + "ם";
-  } else if (token.startsWith("ה") && has(token.slice(1))) {
+    if (token.endsWith("ת") && known(lex, token.slice(0, -1) + "ה")) return toFull(lex, token.slice(0, -1) + "ה");
+    if (token.endsWith("י") && known(lex, token + "ם")) return toFull(lex, token + "ם");
+  } else if (token.startsWith("ה") && known(lex, token.slice(1))) {
     // definite article on the second word: ראש השנה -> שנה
-    return token.slice(1);
+    return toFull(lex, token.slice(1));
   }
   return token;
 }
@@ -98,12 +107,12 @@ function baseForm(token: string, position: 0 | 1, singleWords: Set<string>): str
  * "בטל בששים", "שמח לאיד", "סדום ועמורה": a preposition or "and" glued to the second word makes
  * it no compound. Only checked when the second word has no entry of its own (ועד, בית are fine).
  */
-function hasGluedPreposition(token: string, singleWords: Set<string>): boolean {
-  return /^[בלכו]/.test(token) && !singleWords.has(wordKey(token));
+function hasGluedPreposition(token: string, lex: Lexicon): boolean {
+  return /^[בלכו]/.test(token) && !known(lex, token);
 }
 
 async function main() {
-  const singleWords = new Set<string>();
+  const lex: Lexicon = { full: new Set(), fromShort: new Map() };
   const phrases: { title: string; text: string }[] = [];
   let withFull = 0;
   await readPages((p) => {
@@ -114,8 +123,8 @@ async function main() {
     const title = full && full.split(" ").length === raw.split(" ").length ? full : raw;
     if (title !== raw) withFull++;
     if (isSingleHebrewWord(title)) {
-      singleWords.add(wordKey(title));
-      singleWords.add(wordKey(raw));
+      lex.full.add(wordKey(title));
+      if (wordKey(raw) !== wordKey(title) && !lex.fromShort.has(wordKey(raw))) lex.fromShort.set(wordKey(raw), title);
     }
     const tokens = title.split(" ");
     if (tokens.length === 2 && tokens.every(isSingleHebrewWord) && !tokens.some((w) => STOPWORDS.has(w))) {
@@ -124,6 +133,10 @@ async function main() {
   });
 
   const existing = parsePairs(readFileSync(PAIRS_FILE, "utf8"));
+  // Words already in the game are known words too (so "גלגל הצלה" keeps הצלה, not צלה).
+  for (const p of existing) for (const w of [p.first, p.second]) lex.full.add(wordKey(w));
+  // A full spelling is never rewritten as another word.
+  for (const k of lex.full) lex.fromShort.delete(k);
   const seen = new Set(existing.map((p) => edgeId(wordKey(p.first), wordKey(p.second))));
   let nextId = Math.max(0, ...existing.map((p) => Number(p.id.slice(2)))) + 1;
   const added: Pair[] = [];
@@ -132,12 +145,12 @@ async function main() {
   let prepositions = 0;
   for (const page of phrases) {
     const [t1, t2] = page.title.split(" ");
-    if (hasGluedPreposition(t2, singleWords)) {
+    if (hasGluedPreposition(t2, lex)) {
       prepositions++;
       continue;
     }
-    const first = baseForm(t1, 0, singleWords);
-    const second = baseForm(t2, 1, singleWords);
+    const first = baseForm(t1, 0, lex);
+    const second = baseForm(t2, 1, lex);
     const id = edgeId(wordKey(first), wordKey(second));
     if (seen.has(id) || wordKey(first) === wordKey(second) || first.length < 2 || second.length < 2) {
       skipped++;
@@ -163,7 +176,7 @@ async function main() {
 
   const approvedCount = added.filter((p) => p.status === "approved").length;
   const topPos = [...posCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
-  console.log(`single-word entries: ${singleWords.size}, two-word entries: ${phrases.length}, full spellings used: ${withFull}`);
+  console.log(`single-word entries: ${lex.full.size}, two-word entries: ${phrases.length}, full spellings used: ${withFull}`);
   console.log(`new pairs: ${added.length} (${approvedCount} approved, ${added.length - approvedCount} candidates), skipped: ${skipped}, glued prepositions: ${prepositions}`);
   console.log("parts of speech:", topPos.map(([k, n]) => `${k}: ${n}`).join(" | "));
   const sample = added.filter((p) => p.status === "approved");

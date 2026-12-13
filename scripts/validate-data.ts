@@ -57,7 +57,8 @@ for (const a of [...impliedAliases(pairs), ...aliases]) {
     continue;
   }
   const prev = aliasTarget.get(ak);
-  if (prev && prev !== bk) errors.push(`alias ${a.alias} points to two words: ${graph.display.get(prev)} and ${a.base}`);
+  // The game tries each meaning in turn, so this is only worth a look.
+  if (prev && prev !== bk) warnings.push(`alias ${a.alias} points to two words: ${graph.display.get(prev)} and ${a.base}`);
   aliasTarget.set(ak, bk);
 }
 
