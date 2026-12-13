@@ -318,3 +318,9 @@ summary:focus-visible {
   flex-basis: 100%;
   margin: 0;
 }
+
+.route-remaining {
+  color: var(--muted, inherit);
+  font-size: 0.9rem;
+  margin-block: 0.4rem 0.6rem;
+}

@@ -17,8 +17,10 @@ export const he = {
   hintButton: "רמז (פעם אחת)",
   hintText: (letter: string) => `המילה הבאה מתחילה באות ${letter}`,
   hintNone: "אין רמז זמין כרגע",
-  routeButton: "תקועים? הראו לי את הדרך",
-  routeConfirm: "זה יחשוף את הדרך הקצרה ביותר מהמקום שלכם עכשיו, ויסומן בתוצאה. להמשיך?",
+  routeButton: "תקועים? הראו לי את המילה הבאה",
+  routeConfirm: "זה יחשוף את המילה הבאה בדרך הקצרה ביותר מהמקום שלכם עכשיו, ויסומן בתוצאה. להמשיך?",
+  routeNext: "הראו לי את המילה הבאה",
+  routeRemaining: (n: number) => (n === 1 ? "ועוד מילה אחת עד היעד" : `ועוד ${n} מילים עד היעד`),
   routeYes: "כן, הראו",
   routeNo: "ביטול",
   routeTitle: (steps: number) => (steps === 1 ? "הדרך הקצרה מכאן: צעד אחד" : `הדרך הקצרה מכאן: ${steps} צעדים`),
@@ -28,9 +30,15 @@ export const he = {
   shortestPath: "דרך קצרה אפשרית",
   share: "העתקת תוצאה",
   copied: "התוצאה הועתקה",
-  shareText: (n: number, attempts: number, time: string, steps: number, par: number, help: "none" | "hint" | "route") =>
+  shareText: (n: number, attempts: number, time: string, steps: number, par: number, hint: boolean, routeWords: number) =>
     `שרשרת #${n}\n${attempts} ניסיונות · ${time} · ${steps} צעדים (שיא: ${par})\n${
-      help === "route" ? "עם הדרך" : help === "hint" ? "עם רמז" : "ללא רמז"
+      routeWords > 0
+        ? routeWords === 1
+          ? "נחשפה מילה אחת מהדרך"
+          : `נחשפו ${routeWords} מילים מהדרך`
+        : hint
+          ? "עם רמז"
+          : "ללא רמז"
     }`,
   noPuzzle: "אין חידה להיום. נסו שוב מאוחר יותר.",
   linkedVia: "דרך",

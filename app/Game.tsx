@@ -53,8 +53,12 @@ interface DayState {
   solvedAt: number | null;
   hintLetter: string | null;
   hintUsed: boolean;
-  /** The player asked to see the shortest way from where they were. Older saves lack it. */
+  /** The player has used show-the-way at least once (asked to confirm only the first time). */
   routeShown?: boolean;
+  /** Words of the current shortest route revealed since the last move; one more per tap. */
+  routeRevealed?: number;
+  /** Every word revealed today, for the result. */
+  routeWords?: number;
   par: number | null;
   solution: string[] | null;
 }
@@ -130,7 +134,7 @@ export function Game({ graph, puzzle }: Props) {
   // Worked out again after every move, so it always starts from the chain as it is now.
   // Memoised so the clock ticking each second doesn't repeat the search.
   const chainText = state ? [start, ...state.links.map((l) => l.word)].join("|") : "";
-  const wantRoute = Boolean(state?.routeShown && state.solvedAt === null);
+  const wantRoute = Boolean(state && state.solvedAt === null);
   const route = useMemo(
     () => (wantRoute ? shortestRoute(graph, chainText.split("|"), target) : null),
     [wantRoute, graph, chainText, target],
@@ -155,7 +159,8 @@ export function Game({ graph, puzzle }: Props) {
       setRejected(result.error === "unknown_word" || result.error === "no_pair" ? word : null);
       return;
     }
-    const next: DayState = { ...state, attempts, links: [...state.links, result.link], hintLetter: null };
+    // After a move the route is worked out afresh, so nothing of it is shown until the next tap.
+    const next: DayState = { ...state, attempts, links: [...state.links, result.link], hintLetter: null, routeRevealed: 0 };
     if (result.solved) {
       next.solvedAt = Date.now();
       next.par = puzzle.par;
@@ -187,16 +192,24 @@ export function Game({ graph, puzzle }: Props) {
     setState({ ...state, hintUsed: true, hintLetter: word[0] });
   }
 
-  function showRoute() {
-    if (!state || solved) return;
+  /** Reveals one more word of the shortest route from the chain as it is now. */
+  function revealNext() {
+    if (!state || solved || !route) return;
+    const revealed = state.routeRevealed ?? 0;
     setConfirmRoute(false);
-    setState({ ...state, routeShown: true });
+    if (revealed >= route.length) return;
+    setState({
+      ...state,
+      routeShown: true,
+      routeRevealed: revealed + 1,
+      routeWords: (state.routeWords ?? 0) + 1,
+    });
   }
 
   async function share() {
     if (!state) return;
     const text = he.shareText(number, state.attempts, formatTime(elapsed), state.links.length, state.par ?? 0,
-      state.routeShown ? "route" : state.hintUsed ? "hint" : "none");
+      state.hintUsed, state.routeWords ?? 0);
     try {
       await navigator.clipboard.writeText(text);
       setMessage(he.copied);
@@ -301,30 +314,30 @@ export function Game({ graph, puzzle }: Props) {
         </div>
       )}
 
-      {!solved && (
+      {!solved && route && route.length > 0 && (
         <div className="route">
-          {state.routeShown ? (
-            route && route.length > 0 ? (
-              <>
-                <p className="route-title">{he.routeTitle(route.length)}</p>
-                <ol className="route-steps">
-                  {route.map((l) => (
-                    <li key={l.word}>
-                      <span className="word">{l.word}</span>
-                      <span className="via">
-                        {he.linkedVia} <strong>{l.phrase}</strong>
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </>
-            ) : (
-              <p>{he.hintNone}</p>
-            )
-          ) : confirmRoute ? (
+          {(state.routeRevealed ?? 0) > 0 && (
+            <>
+              <p className="route-title">{he.routeTitle(route.length)}</p>
+              <ol className="route-steps">
+                {route.slice(0, state.routeRevealed).map((l) => (
+                  <li key={l.word}>
+                    <span className="word">{l.word}</span>
+                    <span className="via">
+                      {he.linkedVia} <strong>{l.phrase}</strong>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              {route.length > (state.routeRevealed ?? 0) && (
+                <p className="route-remaining">{he.routeRemaining(route.length - (state.routeRevealed ?? 0))}</p>
+              )}
+            </>
+          )}
+          {confirmRoute ? (
             <div className="route-confirm">
               <p>{he.routeConfirm}</p>
-              <button type="button" onClick={showRoute}>
+              <button type="button" onClick={revealNext}>
                 {he.routeYes}
               </button>
               <button type="button" className="secondary" onClick={() => setConfirmRoute(false)}>
@@ -332,9 +345,15 @@ export function Game({ graph, puzzle }: Props) {
               </button>
             </div>
           ) : (
-            <button type="button" className="secondary" onClick={() => setConfirmRoute(true)}>
-              {he.routeButton}
-            </button>
+            (state.routeRevealed ?? 0) < route.length && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => (state.routeShown ? revealNext() : setConfirmRoute(true))}
+              >
+                {state.routeShown ? he.routeNext : he.routeButton}
+              </button>
+            )
           )}
         </div>
       )}
