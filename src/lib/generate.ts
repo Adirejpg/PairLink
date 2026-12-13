@@ -39,6 +39,33 @@ function shuffle<T>(items: T[], rand: () => number): T[] {
   return a;
 }
 
+interface StartInfo {
+  /** Every first move can still reach the same part of the graph without the start word. */
+  usable: boolean;
+  /** Distance from the nearest first move to each word, with the start word blocked. */
+  dist: Map<string, number>;
+}
+
+// One entry per start word, per graph. Building a year of puzzles reuses these instead of
+// running a search for every start and target pair, which was far too slow on a big word list.
+const startCache = new WeakMap<PairGraph, Map<string, StartInfo>>();
+
+function startInfo(g: PairGraph, s: string): StartInfo {
+  let cache = startCache.get(g);
+  if (!cache) startCache.set(g, (cache = new Map()));
+  const hit = cache.get(s);
+  if (hit) return hit;
+  const firstMoves = [...g.adj.get(s)!];
+  const blocked = new Set([s]);
+  // The puzzle is winnable for a target exactly when every first move sits in the target's part
+  // of the graph once the start word is removed (SPEC §6). So all first moves must share one part.
+  const reach = bfs(g, [firstMoves[0]], blocked).dist;
+  const usable = firstMoves.every((n) => reach.has(n));
+  const info: StartInfo = { usable, dist: usable ? bfs(g, firstMoves, blocked).dist : new Map() };
+  cache.set(s, info);
+  return info;
+}
+
 /** One puzzle for `date`, avoiding words in `recent`. Returns null if the graph has no fit. */
 export function generatePuzzle(g: PairGraph, date: string, number: number, recent: Set<string>): Puzzle | null {
   const rand = seededRandom(`pairlink:${date}`);
@@ -51,8 +78,8 @@ export function generatePuzzle(g: PairGraph, date: string, number: number, recen
   // Try the wanted par first, then fall back toward easier and harder ones within 3..5.
   for (const par of [want, want - 1, want + 1, want - 2, want + 2].filter((p) => p >= 3 && p <= 5)) {
     for (const s of starts) {
-      const firstMoves = [...g.adj.get(s)!];
-      const { dist } = bfs(g, firstMoves, new Set([s]));
+      const { usable, dist } = startInfo(g, s);
+      if (!usable) continue;
       const targets = [...dist.entries()]
         .filter(([t, d]) => d + 1 === par && deg(t) >= MIN_TARGET_DEGREE && !recent.has(t) && !g.adj.get(s)!.has(t))
         .map(([t]) => t)
