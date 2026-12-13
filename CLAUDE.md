@@ -67,7 +67,7 @@ Run `pnpm typecheck && pnpm test && pnpm data:validate` before every commit.
 
 ### Testing
 
-- Unit tests cover normalization, move validation (start-word rule, repeats, either-order pairs, aliases), the winnability invariant, hints and the generator. The SPEC §4.1 example is a test case.
+- Unit tests cover normalization, move validation (start-word rule, repeats, either-order pairs, aliases), the winnability invariant, hints, the show-the-way route and the generator. The SPEC §4.1 example is a test case.
 - Bug fixes come with a failing test first.
 
 ### Git

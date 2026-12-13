@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Pair } from "@/src/lib/data";
-import { isValidChain, nextWordHint, validateMove } from "@/src/lib/game";
+import { isValidChain, nextWordHint, shortestRoute, validateMove } from "@/src/lib/game";
 import { buildGraph, checkPuzzle } from "@/src/lib/graph";
 import { wordKey } from "@/src/lib/normalize";
 
@@ -127,5 +127,43 @@ describe("adjective forms", () => {
     expect(r.ok && r.link.word).toBe("חשמל");
     const r2 = validateMove(g2, ["מים", "זרם"], "חשמלי", "חשמל");
     expect(r2.ok && r2.link.word).toBe("חשמלי");
+  });
+});
+
+describe("shortestRoute", () => {
+  it("gives the whole shortest way from the start", () => {
+    // כוס → קפה → בית → חולים and כוס → יין → בית → חולים are both 3 steps.
+    const r = shortestRoute(g, ["כוס"], "חולים")!;
+    expect(r).toHaveLength(3);
+    expect(r[0].linkedTo).toBe("כוס");
+    expect(r[2]).toEqual({ word: "חולים", linkedTo: "בית", phrase: "בית חולים" });
+    expect(isValidChain(g, ["כוס", ...r.map((l) => l.word)], "חולים")).toBe(true);
+  });
+
+  it("starts from wherever the chain is now, using any word but the start", () => {
+    // Down the יין branch: כוס → יין → בקבוק. Shortest from here goes יין → בית → חולים.
+    const r = shortestRoute(g, ["כוס", "יין", "בקבוק"], "חולים");
+    expect(r?.map((l) => [l.linkedTo, l.word])).toEqual([
+      ["יין", "בית"],
+      ["בית", "חולים"],
+    ]);
+  });
+
+  it("never routes back through the start word", () => {
+    // From כוס → מים → בקבוק the way via כוס קפה is closed; it must go בקבוק → יין → בית → חולים.
+    const r = shortestRoute(g, ["כוס", "מים", "בקבוק"], "חולים");
+    expect(r?.map((l) => l.word)).toEqual(["יין", "בית", "חולים"]);
+    expect(r?.some((l) => l.linkedTo === "כוס")).toBe(false);
+  });
+
+  it("is a legal chain when played out", () => {
+    const chain = ["כוס", "מים"];
+    const r = shortestRoute(g, chain, "תורה")!;
+    expect(isValidChain(g, [...chain, ...r.map((l) => l.word)], "תורה")).toBe(true);
+  });
+
+  it("is empty once solved and null when there is no way", () => {
+    expect(shortestRoute(g, ["כוס", "קפה", "בית", "חולים"], "חולים")).toEqual([]);
+    expect(shortestRoute(g, ["כוס"], "טוב")).toBeNull();
   });
 });

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { he } from "@/src/i18n/he";
 import { type GameData, graphFromGameData } from "@/src/lib/client-data";
 import type { Puzzle } from "@/src/lib/data";
-import { type Link, nextWordHint, validateMove } from "@/src/lib/game";
+import { type Link, nextWordHint, shortestRoute, validateMove } from "@/src/lib/game";
 import { addDays, gameDate } from "@/src/lib/dates";
 import type { PairGraph } from "@/src/lib/graph";
 import { missingPairUrl } from "@/src/lib/report";
@@ -53,6 +53,8 @@ interface DayState {
   solvedAt: number | null;
   hintLetter: string | null;
   hintUsed: boolean;
+  /** The player asked to see the shortest way from where they were. Older saves lack it. */
+  routeShown?: boolean;
   par: number | null;
   solution: string[] | null;
 }
@@ -93,6 +95,7 @@ export function Game({ graph, puzzle }: Props) {
   // The last word rejected as unknown or unpaired, offered for a missing-pair report.
   const [rejected, setRejected] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [confirmRoute, setConfirmRoute] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Load (or start) today's game.
@@ -123,6 +126,15 @@ export function Game({ graph, puzzle }: Props) {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, [state]);
+
+  // Worked out again after every move, so it always starts from the chain as it is now.
+  // Memoised so the clock ticking each second doesn't repeat the search.
+  const chainText = state ? [start, ...state.links.map((l) => l.word)].join("|") : "";
+  const wantRoute = Boolean(state?.routeShown && state.solvedAt === null);
+  const route = useMemo(
+    () => (wantRoute ? shortestRoute(graph, chainText.split("|"), target) : null),
+    [wantRoute, graph, chainText, target],
+  );
 
   if (!state) return <section className="game" aria-busy="true" />;
 
@@ -175,9 +187,16 @@ export function Game({ graph, puzzle }: Props) {
     setState({ ...state, hintUsed: true, hintLetter: word[0] });
   }
 
+  function showRoute() {
+    if (!state || solved) return;
+    setConfirmRoute(false);
+    setState({ ...state, routeShown: true });
+  }
+
   async function share() {
     if (!state) return;
-    const text = he.shareText(number, state.attempts, formatTime(elapsed), state.links.length, state.par ?? 0, state.hintUsed);
+    const text = he.shareText(number, state.attempts, formatTime(elapsed), state.links.length, state.par ?? 0,
+      state.routeShown ? "route" : state.hintUsed ? "hint" : "none");
     try {
       await navigator.clipboard.writeText(text);
       setMessage(he.copied);
@@ -277,6 +296,44 @@ export function Game({ graph, puzzle }: Props) {
           ) : (
             <button type="button" className="secondary" onClick={askHint} disabled={state.hintUsed}>
               {he.hintButton}
+            </button>
+          )}
+        </div>
+      )}
+
+      {!solved && (
+        <div className="route">
+          {state.routeShown ? (
+            route && route.length > 0 ? (
+              <>
+                <p className="route-title">{he.routeTitle(route.length)}</p>
+                <ol className="route-steps">
+                  {route.map((l) => (
+                    <li key={l.word}>
+                      <span className="word">{l.word}</span>
+                      <span className="via">
+                        {he.linkedVia} <strong>{l.phrase}</strong>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            ) : (
+              <p>{he.hintNone}</p>
+            )
+          ) : confirmRoute ? (
+            <div className="route-confirm">
+              <p>{he.routeConfirm}</p>
+              <button type="button" onClick={showRoute}>
+                {he.routeYes}
+              </button>
+              <button type="button" className="secondary" onClick={() => setConfirmRoute(false)}>
+                {he.routeNo}
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="secondary" onClick={() => setConfirmRoute(true)}>
+              {he.routeButton}
             </button>
           )}
         </div>

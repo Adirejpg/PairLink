@@ -85,3 +85,30 @@ export function nextWordHint(g: PairGraph, chain: string[], target: string): str
   }
   return best === null ? null : g.display.get(best)!;
 }
+
+/**
+ * A shortest way to finish from the current chain: the words to add, in order, each with the
+ * chain word it pairs with. Empty when the target is already in the chain, null when no route
+ * exists (the puzzle invariant means that should not happen for a scheduled puzzle).
+ * Every step follows the move rules: the first move pairs with the start word, later moves pair
+ * with any chain word except the start, and no word is used twice.
+ */
+export function shortestRoute(g: PairGraph, chain: string[], target: string): Link[] | null {
+  const chainKeys = chain.map(wordKey);
+  const t = wordKey(target);
+  if (chainKeys.length === 0 || !g.adj.has(t)) return null;
+  if (chainKeys.includes(t)) return [];
+  const start = chainKeys[0];
+  // Before the first move the search starts from the start word; after it, from every other chain
+  // word, and the start word is off limits. Chain words are sources, so no route passes through them.
+  const sources = eligible(chainKeys);
+  const blocked = chainKeys.length === 1 ? new Set<string>() : new Set([start]);
+  const { parent } = bfs(g, sources, blocked);
+  if (!parent.has(t)) return null;
+  const route: Link[] = [];
+  for (let cur = t; parent.get(cur) != null; cur = parent.get(cur)!) {
+    const from = parent.get(cur)!;
+    route.push({ word: g.display.get(cur)!, linkedTo: g.display.get(from)!, phrase: phraseFor(g, from, cur)! });
+  }
+  return route.reverse();
+}

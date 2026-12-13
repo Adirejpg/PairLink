@@ -17,14 +17,21 @@ export const he = {
   hintButton: "רמז (פעם אחת)",
   hintText: (letter: string) => `המילה הבאה מתחילה באות ${letter}`,
   hintNone: "אין רמז זמין כרגע",
+  routeButton: "תקועים? הראו לי את הדרך",
+  routeConfirm: "זה יחשוף את הדרך הקצרה ביותר מהמקום שלכם עכשיו, ויסומן בתוצאה. להמשיך?",
+  routeYes: "כן, הראו",
+  routeNo: "ביטול",
+  routeTitle: (steps: number) => (steps === 1 ? "הדרך הקצרה מכאן: צעד אחד" : `הדרך הקצרה מכאן: ${steps} צעדים`),
   solvedTitle: "כל הכבוד!",
   solvedText: (steps: number, par: number) =>
     steps === par ? `פתרת ב־${steps} צעדים, הדרך הקצרה ביותר!` : `פתרת ב־${steps} צעדים. הדרך הקצרה ביותר: ${par}.`,
   shortestPath: "דרך קצרה אפשרית",
   share: "העתקת תוצאה",
   copied: "התוצאה הועתקה",
-  shareText: (n: number, attempts: number, time: string, steps: number, par: number, hintUsed: boolean) =>
-    `שרשרת #${n}\n${attempts} ניסיונות · ${time} · ${steps} צעדים (שיא: ${par})\n${hintUsed ? "עם רמז" : "ללא רמז"}`,
+  shareText: (n: number, attempts: number, time: string, steps: number, par: number, help: "none" | "hint" | "route") =>
+    `שרשרת #${n}\n${attempts} ניסיונות · ${time} · ${steps} צעדים (שיא: ${par})\n${
+      help === "route" ? "עם הדרך" : help === "hint" ? "עם רמז" : "ללא רמז"
+    }`,
   noPuzzle: "אין חידה להיום. נסו שוב מאוחר יותר.",
   linkedVia: "דרך",
   streak: "רצף",

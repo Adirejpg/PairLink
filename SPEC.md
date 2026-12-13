@@ -142,6 +142,7 @@ Schema, ids, sorting, single Hebrew words, two-word phrases, duplicates in eithe
 - **No fail state.** The player can keep going until solved.
 - **Score = attempts and time.** Attempts count every submitted word, valid or not. Time runs from first opening the day's puzzle until it is solved. Steps and par are shown alongside.
 - **One optional hint** per puzzle: the first letter of the next word on a shortest route from the current chain. Using it is shown in the result.
+- **Show the way** ("תקועים? הראו לי את הדרך"), for a player who has wandered off: after one confirmation it lists a shortest way to finish from the chain as it is now, each word with the pair it makes. It follows the move rules (no going back through the start word, no repeats) and updates after every move. The player still types the words in, and the result says "עם הדרך".
 - After solving, the player sees one shortest solution.
 - Share text (copied to the clipboard), e.g.:
 
