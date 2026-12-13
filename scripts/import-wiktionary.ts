@@ -94,9 +94,12 @@ function baseForm(token: string, position: 0 | 1, singleWords: Set<string>): str
   return token;
 }
 
-/** "בטל בששים", "שמח לאיד": a preposition glued to the second word makes it no compound. */
+/**
+ * "בטל בששים", "שמח לאיד", "סדום ועמורה": a preposition or "and" glued to the second word makes
+ * it no compound. Only checked when the second word has no entry of its own (ועד, בית are fine).
+ */
 function hasGluedPreposition(token: string, singleWords: Set<string>): boolean {
-  return /^[בלכ]/.test(token) && !singleWords.has(wordKey(token)) && token.length > 2 && singleWords.has(wordKey(token.slice(1)));
+  return /^[בלכו]/.test(token) && !singleWords.has(wordKey(token));
 }
 
 async function main() {
@@ -144,7 +147,10 @@ async function main() {
     const pos = partOfSpeech(page.text);
     posCounts.set(pos ?? "(none)", (posCounts.get(pos ?? "(none)") ?? 0) + 1);
     // Noun phrases are the compounds the game wants; verb phrases ("הלך רכיל") are left for review.
-    const approved = pos ? /צירוף/.test(pos) && !/פועל/.test(pos) : /צירוף/.test(page.text);
+    // Wiktionary labels two-word compounds "שם־עצם" (or "שם עצם") and other phrases "צרף".
+    const approved = pos
+      ? /שם[־\- ]?עצם|צרף|צירוף/.test(pos) && !/פועל/.test(pos)
+      : /צירוף/.test(page.text);
     added.push({
       id: `p_${String(nextId++).padStart(5, "0")}`,
       first,

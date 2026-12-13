@@ -67,12 +67,21 @@ function startInfo(g: PairGraph, s: string): StartInfo {
 }
 
 /** One puzzle for `date`, avoiding words in `recent`. Returns null if the graph has no fit. */
-export function generatePuzzle(g: PairGraph, date: string, number: number, recent: Set<string>): Puzzle | null {
+export function generatePuzzle(
+  g: PairGraph,
+  date: string,
+  number: number,
+  recent: Set<string>,
+  core?: Set<string>,
+): Puzzle | null {
+  // Start and target words come from the everyday core list when one is given, so a puzzle never
+  // asks for a technical term; any word may still appear along the way.
+  const inCore = (k: string) => !core || core.has(k);
   const rand = seededRandom(`pairlink:${date}`);
   const want = desiredPar(date);
   const deg = (k: string) => g.adj.get(k)?.size ?? 0;
   const starts = shuffle(
-    [...g.adj.keys()].filter((k) => deg(k) >= MIN_START_DEGREE && !recent.has(k)).sort(),
+    [...g.adj.keys()].filter((k) => deg(k) >= MIN_START_DEGREE && !recent.has(k) && inCore(k)).sort(),
     rand,
   );
   // Try the wanted par first, then fall back toward easier and harder ones within 3..5.
@@ -81,7 +90,7 @@ export function generatePuzzle(g: PairGraph, date: string, number: number, recen
       const { usable, dist } = startInfo(g, s);
       if (!usable) continue;
       const targets = [...dist.entries()]
-        .filter(([t, d]) => d + 1 === par && deg(t) >= MIN_TARGET_DEGREE && !recent.has(t) && !g.adj.get(s)!.has(t))
+        .filter(([t, d]) => d + 1 === par && deg(t) >= MIN_TARGET_DEGREE && !recent.has(t) && inCore(t) && !g.adj.get(s)!.has(t))
         .map(([t]) => t)
         .sort();
       for (const t of shuffle(targets, rand)) {
@@ -106,7 +115,13 @@ export function generatePuzzle(g: PairGraph, date: string, number: number, recen
  * Appends `days` puzzles after the last existing one (or from `firstDate` when there are none).
  * Existing puzzles are never changed: published puzzles are immutable.
  */
-export function extendSchedule(g: PairGraph, existing: Puzzle[], days: number, firstDate: string): Puzzle[] {
+export function extendSchedule(
+  g: PairGraph,
+  existing: Puzzle[],
+  days: number,
+  firstDate: string,
+  core?: Set<string>,
+): Puzzle[] {
   const out = [...existing];
   for (let i = 0; i < days; i++) {
     const last = out[out.length - 1];
@@ -120,7 +135,7 @@ export function extendSchedule(g: PairGraph, existing: Puzzle[], days: number, f
         recent.add(wordKey(p.start));
         recent.add(wordKey(p.target));
       }
-      puzzle = generatePuzzle(g, date, number, recent);
+      puzzle = generatePuzzle(g, date, number, recent, core);
       if (puzzle) break;
     }
     if (!puzzle) throw new Error(`No winnable puzzle found for ${date}`);

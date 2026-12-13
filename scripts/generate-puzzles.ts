@@ -11,6 +11,7 @@ import { type Puzzle, parseAliases, parsePairs } from "../src/lib/data";
 import { gameDate } from "../src/lib/dates";
 import { extendSchedule } from "../src/lib/generate";
 import { buildGraph } from "../src/lib/graph";
+import { wordKey } from "../src/lib/normalize";
 
 const DATA = path.join(process.cwd(), "data");
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -19,16 +20,18 @@ const days = Number(args[0] ?? 90);
 const firstDate = args[1] ?? gameDate();
 if (!Number.isInteger(days) || days < 1) throw new Error("days must be a positive whole number");
 
-const graph = buildGraph(
-  parsePairs(readFileSync(path.join(DATA, "pairs.csv"), "utf8")),
-  parseAliases(readFileSync(path.join(DATA, "aliases.csv"), "utf8")),
+const pairs = parsePairs(readFileSync(path.join(DATA, "pairs.csv"), "utf8"));
+const graph = buildGraph(pairs, parseAliases(readFileSync(path.join(DATA, "aliases.csv"), "utf8")));
+// Everyday words: those in the hand-checked pairs. Imported pairs add moves, not puzzle words.
+const core = new Set(
+  pairs.filter((p) => p.status === "approved" && p.source !== "hewiktionary").flatMap((p) => [wordKey(p.first), wordKey(p.second)]),
 );
 const file = path.join(DATA, "puzzles.json");
 const onFile: Puzzle[] = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
 const today = gameDate();
 const existing = regenerate ? onFile.filter((p) => p.date <= today) : onFile;
 if (regenerate) console.log(`kept ${existing.length} published puzzles, dropped ${onFile.length - existing.length} future ones`);
-const all = extendSchedule(graph, existing, days, firstDate);
+const all = extendSchedule(graph, existing, days, firstDate, core);
 writeFileSync(file, JSON.stringify(all, null, 2) + "\n");
 
 const added = all.slice(existing.length);
