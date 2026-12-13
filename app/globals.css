@@ -381,7 +381,9 @@ body {
 /* ---------- Input ---------- */
 
 .move {
-  position: relative;
+  position: sticky;
+  inset-block-end: 0.75rem;
+  z-index: 5;
   display: flex;
   gap: 0.5rem;
   padding: 0.4rem;
@@ -469,8 +471,11 @@ button.ghost:hover:not(:disabled) {
   border-color: var(--accent);
 }
 
+.move input:focus-visible {
+  outline: none; /* the pill itself shows focus */
+}
+
 button:focus-visible,
-input:focus-visible,
 summary:focus-visible,
 a:focus-visible {
   outline: 3px solid var(--accent);
@@ -581,7 +586,7 @@ a:focus-visible {
 
 .route-steps li {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
   gap: 0.75rem;
   animation: node-in 0.35s ease both;
