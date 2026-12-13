@@ -8,8 +8,9 @@
 // Wiktionary content is CC BY-SA 4.0: imported pairs get source=hewiktionary, and the site
 // shows the attribution automatically once any such pair is in the data.
 //
-// Status rules (see SPEC §7.4): entries whose page text calls them a צירוף are imported as
-// approved; other two-word entries come in as candidates for review. Existing pairs are never
+// Status rules (see SPEC §7.4): noun phrases (part of speech צירוף, not a verb phrase) are
+// imported as approved; other two-word entries come in as candidates for review. The full
+// spelling (כתיב מלא) is used where the entry gives it. Existing pairs are never
 // changed or duplicated. This script has not yet been run against a real dump: check the
 // summary and a sample of the output before committing.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -61,6 +62,23 @@ function decode(s: string): string {
   return s.replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 }
 
+/**
+ * Wiktionary titles use the spelling without vowel letters (אויר, תקוה); players type the full
+ * spelling (אוויר, תקווה). Entries give the full spelling in the grammar box as "כתיב מלא".
+ */
+function fullSpelling(text: string): string | null {
+  const m = text.match(/כתיב מלא\s*=\s*([^|\n}]+)/);
+  if (!m) return null;
+  const v = clean(m[1].replace(/\[\[|\]\]|'{2,}/g, "")).replace(/\s+/g, " ").trim();
+  return v || null;
+}
+
+/** The part of speech from the grammar box, e.g. "צירוף שמני". */
+function partOfSpeech(text: string): string | null {
+  const m = text.match(/חלק דיבר\s*=\s*([^|\n}]+)/);
+  return m ? clean(m[1].replace(/\[\[|\]\]/g, "")).trim() || null : null;
+}
+
 /** Maps a phrase token to the base form that has its own entry, when one is clear. */
 function baseForm(token: string, position: 0 | 1, singleWords: Set<string>): string {
   const has = (w: string) => singleWords.has(wordKey(w));
@@ -76,16 +94,29 @@ function baseForm(token: string, position: 0 | 1, singleWords: Set<string>): str
   return token;
 }
 
+/** "בטל בששים", "שמח לאיד": a preposition glued to the second word makes it no compound. */
+function hasGluedPreposition(token: string, singleWords: Set<string>): boolean {
+  return /^[בלכ]/.test(token) && !singleWords.has(wordKey(token)) && token.length > 2 && singleWords.has(wordKey(token.slice(1)));
+}
+
 async function main() {
   const singleWords = new Set<string>();
-  const phrases: Page[] = [];
+  const phrases: { title: string; text: string }[] = [];
+  let withFull = 0;
   await readPages((p) => {
     if (p.ns !== "0" || p.redirect) return;
-    const title = clean(p.title).replace(/\s+/g, " ");
-    if (isSingleHebrewWord(title)) singleWords.add(wordKey(title));
+    const raw = clean(p.title).replace(/\s+/g, " ");
+    const full = fullSpelling(p.text);
+    // Use the full spelling when the entry gives one with the same number of words.
+    const title = full && full.split(" ").length === raw.split(" ").length ? full : raw;
+    if (title !== raw) withFull++;
+    if (isSingleHebrewWord(title)) {
+      singleWords.add(wordKey(title));
+      singleWords.add(wordKey(raw));
+    }
     const tokens = title.split(" ");
     if (tokens.length === 2 && tokens.every(isSingleHebrewWord) && !tokens.some((w) => STOPWORDS.has(w))) {
-      phrases.push({ ...p, title });
+      phrases.push({ title, text: p.text });
     }
   });
 
@@ -93,9 +124,15 @@ async function main() {
   const seen = new Set(existing.map((p) => edgeId(wordKey(p.first), wordKey(p.second))));
   let nextId = Math.max(0, ...existing.map((p) => Number(p.id.slice(2)))) + 1;
   const added: Pair[] = [];
+  const posCounts = new Map<string, number>();
   let skipped = 0;
+  let prepositions = 0;
   for (const page of phrases) {
     const [t1, t2] = page.title.split(" ");
+    if (hasGluedPreposition(t2, singleWords)) {
+      prepositions++;
+      continue;
+    }
     const first = baseForm(t1, 0, singleWords);
     const second = baseForm(t2, 1, singleWords);
     const id = edgeId(wordKey(first), wordKey(second));
@@ -104,20 +141,28 @@ async function main() {
       continue;
     }
     seen.add(id);
+    const pos = partOfSpeech(page.text);
+    posCounts.set(pos ?? "(none)", (posCounts.get(pos ?? "(none)") ?? 0) + 1);
+    // Noun phrases are the compounds the game wants; verb phrases ("הלך רכיל") are left for review.
+    const approved = pos ? /צירוף/.test(pos) && !/פועל/.test(pos) : /צירוף/.test(page.text);
     added.push({
       id: `p_${String(nextId++).padStart(5, "0")}`,
       first,
       second,
       phrase: page.title,
-      status: /צירוף/.test(page.text) ? "approved" : "candidate",
+      status: approved ? "approved" : "candidate",
       source: "hewiktionary",
     });
   }
 
-  const approved = added.filter((p) => p.status === "approved").length;
-  console.log(`single-word entries: ${singleWords.size}, two-word entries: ${phrases.length}`);
-  console.log(`new pairs: ${added.length} (${approved} approved, ${added.length - approved} candidates), skipped: ${skipped}`);
-  console.log("sample:", added.slice(0, 15).map((p) => `${p.phrase} [${p.status}]`).join(" | "));
+  const approvedCount = added.filter((p) => p.status === "approved").length;
+  const topPos = [...posCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
+  console.log(`single-word entries: ${singleWords.size}, two-word entries: ${phrases.length}, full spellings used: ${withFull}`);
+  console.log(`new pairs: ${added.length} (${approvedCount} approved, ${added.length - approvedCount} candidates), skipped: ${skipped}, glued prepositions: ${prepositions}`);
+  console.log("parts of speech:", topPos.map(([k, n]) => `${k}: ${n}`).join(" | "));
+  const sample = added.filter((p) => p.status === "approved");
+  const step = Math.max(1, Math.floor(sample.length / 40));
+  console.log("approved sample:", sample.filter((_, i) => i % step === 0).slice(0, 40).map((p) => p.phrase).join(" | "));
   if (!DRY_RUN) {
     writeFileSync(PAIRS_FILE, serializePairs([...existing, ...added]));
     console.log("wrote data/pairs.csv; now run pnpm data:validate");

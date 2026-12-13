@@ -1,5 +1,5 @@
 // Move validation and hints (SPEC §4, §9). Shared by the API routes and the tests.
-import { type PairGraph, bfs, hasEdge, phraseFor, resolveWord } from "./graph";
+import { type PairGraph, bfs, hasEdge, phraseFor, wordCandidates } from "./graph";
 import { isSingleHebrewWord, wordKey } from "./normalize";
 
 export type MoveError =
@@ -30,20 +30,30 @@ export function validateMove(g: PairGraph, chain: string[], input: string, targe
   const chainKeys = chain.map(wordKey);
   if (chainKeys.length === 0 || !chainKeys.every((k) => g.adj.has(k))) return { ok: false, error: "bad_chain" };
   if (!isSingleHebrewWord(input)) return { ok: false, error: "not_single_word" };
-  const w = resolveWord(g, input);
-  if (w === null) return { ok: false, error: "unknown_word" };
-  if (chainKeys.includes(w)) return { ok: false, error: "already_in_chain" };
-  // Prefer the most recently added word, so the chain reads naturally.
-  const partner = [...eligible(chainKeys)].reverse().find((c) => hasEdge(g, c, w));
-  if (!partner) {
-    const onlyStart = chainKeys.length > 1 && hasEdge(g, chainKeys[0], w);
-    return { ok: false, error: onlyStart ? "start_word_used" : "no_pair" };
+  const candidates = wordCandidates(g, input);
+  if (candidates.length === 0) return { ok: false, error: "unknown_word" };
+  // A typed form can stand for more than one word (חשמלי is a word, and also חשמל in "רכב
+  // חשמלי"): take the first meaning that makes a legal move, else report the first one's problem.
+  let firstError: MoveError | null = null;
+  for (const w of candidates) {
+    if (chainKeys.includes(w)) {
+      firstError ??= "already_in_chain";
+      continue;
+    }
+    // Prefer the most recently added word, so the chain reads naturally.
+    const partner = [...eligible(chainKeys)].reverse().find((c) => hasEdge(g, c, w));
+    if (!partner) {
+      const onlyStart = chainKeys.length > 1 && hasEdge(g, chainKeys[0], w);
+      firstError ??= onlyStart ? "start_word_used" : "no_pair";
+      continue;
+    }
+    return {
+      ok: true,
+      link: { word: g.display.get(w)!, linkedTo: g.display.get(partner)!, phrase: phraseFor(g, partner, w)! },
+      solved: w === wordKey(target),
+    };
   }
-  return {
-    ok: true,
-    link: { word: g.display.get(w)!, linkedTo: g.display.get(partner)!, phrase: phraseFor(g, partner, w)! },
-    solved: w === wordKey(target),
-  };
+  return { ok: false, error: firstError ?? "no_pair" };
 }
 
 /** Replays a whole chain; true when every word after the start is a legal move. */

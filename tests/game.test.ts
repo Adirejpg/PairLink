@@ -116,4 +116,16 @@ describe("adjective forms", () => {
       expect(r.solved).toBe(true);
     }
   });
+  it("still works when the adjective is also a word of its own", () => {
+    const g2 = buildGraph([
+      pair("רכב חשמלי", "רכב", "חשמל"),
+      pair("חברת חשמל", "חברה", "חשמל"),
+      pair("זרם חשמלי"),
+      pair("זרם מים"),
+    ]);
+    const r = validateMove(g2, ["רכב"], "חשמלי", "חשמל");
+    expect(r.ok && r.link.word).toBe("חשמל");
+    const r2 = validateMove(g2, ["מים", "זרם"], "חשמלי", "חשמל");
+    expect(r2.ok && r2.link.word).toBe("חשמלי");
+  });
 });

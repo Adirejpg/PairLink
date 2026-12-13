@@ -7,8 +7,13 @@ export interface PairGraph {
   adj: Map<string, Set<string>>;
   /** key -> base form as written in the data */
   display: Map<string, string>;
-  /** alias key -> base key */
+  /** alias key -> base key, for aliases that are not words of their own */
   aliases: Map<string, string>;
+  /**
+   * alias key -> every base key it can stand for, even when the alias is also a word of its own
+   * (חשמלי is a word, but in "רכב חשמלי" it stands for חשמל).
+   */
+  forms: Map<string, Set<string>>;
   /** "a|b" (sorted keys) -> pair */
   edges: Map<string, Pair>;
 }
@@ -39,13 +44,17 @@ export function buildGraph(pairs: Pair[], extraAliases: Alias[] = []): PairGraph
     edges.set(edgeId(a, b), p);
   }
   const aliases = new Map<string, string>();
+  const forms = new Map<string, Set<string>>();
   for (const al of [...impliedAliases(pairs), ...extraAliases]) {
     const ak = wordKey(al.alias);
     const bk = wordKey(al.base);
+    if (!adj.has(bk) || ak === bk) continue;
+    if (!forms.has(ak)) forms.set(ak, new Set());
+    forms.get(ak)!.add(bk);
     // A real word always wins over an alias with the same spelling.
-    if (!adj.has(ak) && adj.has(bk)) aliases.set(ak, bk);
+    if (!adj.has(ak)) aliases.set(ak, bk);
   }
-  return { adj, display, aliases, edges };
+  return { adj, display, aliases, edges, forms };
 }
 
 /** Resolves typed text to a word key, or null when the word is unknown. */
@@ -53,6 +62,14 @@ export function resolveWord(g: PairGraph, raw: string): string | null {
   const k = wordKey(raw);
   if (g.adj.has(k)) return k;
   return g.aliases.get(k) ?? null;
+}
+
+/** Every word key the typed text can mean: the word itself first, then the bases it is a form of. */
+export function wordCandidates(g: PairGraph, raw: string): string[] {
+  const k = wordKey(raw);
+  const out = g.adj.has(k) ? [k] : [];
+  for (const b of g.forms.get(k) ?? []) if (!out.includes(b)) out.push(b);
+  return out;
 }
 
 export function hasEdge(g: PairGraph, a: string, b: string): boolean {
