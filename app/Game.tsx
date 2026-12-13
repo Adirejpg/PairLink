@@ -2,14 +2,46 @@
 
 import { useEffect, useRef, useState } from "react";
 import { he } from "@/src/i18n/he";
-import type { Link, MoveError } from "@/src/lib/game";
-import { addDays } from "@/src/lib/dates";
+import { type GameData, graphFromGameData } from "@/src/lib/client-data";
+import type { Puzzle } from "@/src/lib/data";
+import { type Link, nextWordHint, validateMove } from "@/src/lib/game";
+import { addDays, gameDate } from "@/src/lib/dates";
+import type { PairGraph } from "@/src/lib/graph";
+
+const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
+/** Loads the data file, picks today's puzzle (Asia/Jerusalem) and renders the game. */
+export function GameLoader() {
+  const [loaded, setLoaded] = useState<{ graph: PairGraph; puzzle: Puzzle | null; wiktionary: boolean } | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    fetch(`${BASE_PATH}/data/game.json`)
+      .then((r) => (r.ok ? (r.json() as Promise<GameData>) : Promise.reject(new Error(String(r.status)))))
+      .then((d) => {
+        const today = gameDate();
+        setLoaded({
+          graph: graphFromGameData(d),
+          puzzle: d.puzzles.find((p) => p.date === today) ?? null,
+          wiktionary: d.wiktionary,
+        });
+      })
+      .catch(() => setFailed(true));
+  }, []);
+
+  if (failed) return <p className="message">{he.errors.network}</p>;
+  if (!loaded) return <section className="game" aria-busy="true" />;
+  return (
+    <>
+      {loaded.puzzle ? <Game graph={loaded.graph} puzzle={loaded.puzzle} /> : <p className="message">{he.noPuzzle}</p>}
+      {loaded.wiktionary && <footer className="credits">{he.credits}</footer>}
+    </>
+  );
+}
 
 interface Props {
-  number: number;
-  date: string;
-  start: string;
-  target: string;
+  graph: PairGraph;
+  puzzle: Puzzle;
 }
 
 // Everything stays in this browser (SPEC §9, Q12): no accounts, nothing sent about the player.
@@ -50,12 +82,12 @@ function formatTime(ms: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-export function Game({ number, date, start, target }: Props) {
+export function Game({ graph, puzzle }: Props) {
+  const { number, date, start, target } = puzzle;
   const [state, setState] = useState<DayState | null>(null);
   const [stats, setStats] = useState<Stats>({ solved: 0, streak: 0, maxStreak: 0, lastSolved: null });
   const [input, setInput] = useState("");
   const [message, setMessage] = useState<string>("");
-  const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -94,70 +126,47 @@ export function Game({ number, date, start, target }: Props) {
   const solved = state.solvedAt !== null;
   const elapsed = (state.solvedAt ?? now) - state.startedAt;
 
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
     const word = input.trim();
-    if (!word || busy || solved || !state) return;
-    setBusy(true);
-    try {
-      const res = await fetch("/api/move", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date, chain, word }),
-      });
-      const data = (await res.json()) as
-        | { ok: true; link: Link; solved: boolean; par?: number; solution?: string[] }
-        | { ok: false; error: MoveError };
-      const attempts = state.attempts + 1;
-      if (!data.ok) {
-        setState({ ...state, attempts });
-        setMessage(he.errors[data.error]);
-        return;
-      }
-      const next: DayState = { ...state, attempts, links: [...state.links, data.link], hintLetter: null };
-      if (data.solved) {
-        next.solvedAt = Date.now();
-        next.par = data.par ?? null;
-        next.solution = data.solution ?? null;
-        const yesterday = addDays(date, -1);
-        const streak = stats.lastSolved === yesterday ? stats.streak + 1 : stats.lastSolved === date ? stats.streak : 1;
-        const newStats: Stats = {
-          solved: stats.lastSolved === date ? stats.solved : stats.solved + 1,
-          streak,
-          maxStreak: Math.max(stats.maxStreak, streak),
-          lastSolved: date,
-        };
-        setStats(newStats);
-        localStorage.setItem(STATS_KEY, JSON.stringify(newStats));
-      }
-      setState(next);
-      setInput("");
-      setMessage(data.solved ? he.solvedTitle : "");
-    } catch {
-      setMessage(he.errors.network);
-    } finally {
-      setBusy(false);
-      inputRef.current?.focus();
+    if (!word || solved || !state) return;
+    const result = validateMove(graph, chain, word, target);
+    const attempts = state.attempts + 1;
+    inputRef.current?.focus();
+    if (!result.ok) {
+      setState({ ...state, attempts });
+      setMessage(he.errors[result.error]);
+      return;
     }
+    const next: DayState = { ...state, attempts, links: [...state.links, result.link], hintLetter: null };
+    if (result.solved) {
+      next.solvedAt = Date.now();
+      next.par = puzzle.par;
+      next.solution = puzzle.solution;
+      const yesterday = addDays(date, -1);
+      const streak = stats.lastSolved === yesterday ? stats.streak + 1 : stats.lastSolved === date ? stats.streak : 1;
+      const newStats: Stats = {
+        solved: stats.lastSolved === date ? stats.solved : stats.solved + 1,
+        streak,
+        maxStreak: Math.max(stats.maxStreak, streak),
+        lastSolved: date,
+      };
+      setStats(newStats);
+      localStorage.setItem(STATS_KEY, JSON.stringify(newStats));
+    }
+    setState(next);
+    setInput("");
+    setMessage(result.solved ? he.solvedTitle : "");
   }
 
-  async function askHint() {
+  function askHint() {
     if (!state || state.hintUsed || solved) return;
-    try {
-      const res = await fetch("/api/hint", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date, chain }),
-      });
-      const data = (await res.json()) as { letter: string | null };
-      if (!data.letter) {
-        setMessage(he.hintNone);
-        return;
-      }
-      setState({ ...state, hintUsed: true, hintLetter: data.letter });
-    } catch {
-      setMessage(he.errors.network);
+    const word = nextWordHint(graph, chain, target);
+    if (!word) {
+      setMessage(he.hintNone);
+      return;
     }
+    setState({ ...state, hintUsed: true, hintLetter: word[0] });
   }
 
   async function share() {
@@ -235,10 +244,9 @@ export function Game({ number, date, start, target }: Props) {
             lang="he"
             dir="rtl"
             enterKeyHint="send"
-            disabled={busy}
             autoFocus
           />
-          <button type="submit" disabled={busy || !input.trim()}>
+          <button type="submit" disabled={!input.trim()}>
             {he.submit}
           </button>
         </form>

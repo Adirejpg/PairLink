@@ -1,11 +1,14 @@
 import type { NextConfig } from "next";
 
+// Static export for GitHub Pages. The site lives under /PairLink there, so the deploy
+// workflow sets PAGES_BASE_PATH; locally it is empty.
+const basePath = process.env.PAGES_BASE_PATH ?? "";
+
 const nextConfig: NextConfig = {
-  // The API routes read the CSV/JSON data files at run time; ship them with the functions.
-  outputFileTracingIncludes: {
-    "/api/**": ["./data/**"],
-    "/": ["./data/**"],
-  },
+  output: "export",
+  basePath,
+  trailingSlash: true,
+  env: { NEXT_PUBLIC_BASE_PATH: basePath },
 };
 
 export default nextConfig;

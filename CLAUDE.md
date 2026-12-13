@@ -8,7 +8,7 @@ PairLink (players see the Hebrew title שרשרת) is a daily Hebrew word-chain 
 
 ## Stack
 
-Next.js (App Router) + TypeScript on Vercel, pnpm, Vitest. No database: data lives in `data/` as files read by server routes.
+Next.js (App Router) + TypeScript, exported as a static site to GitHub Pages (`https://adirejpg.github.io/PairLink/`), pnpm, Vitest. No server and no database: data lives in `data/`; the build turns it into `public/data/game.json`, and moves are checked in the browser with the same `src/lib` code the scripts use. Keep the site static: no API routes, no server-only features.
 
 ## Commands
 
@@ -17,7 +17,7 @@ pnpm install
 pnpm dev                     # local dev server
 pnpm test                    # unit tests
 pnpm typecheck
-pnpm build
+pnpm build                   # static site in out/ (set PAGES_BASE_PATH=/PairLink to match Pages)
 pnpm data:validate           # schema, duplicates, aliases, winnability + par of upcoming puzzles
 pnpm puzzles:generate [days] # append puzzles; --regenerate-future rebuilds only dates after today
 bzcat <dump>.xml.bz2 | pnpm data:import-wiktionary [--dry-run]
@@ -33,8 +33,8 @@ Run `pnpm typecheck && pnpm test && pnpm data:validate` before every commit.
 4. **Data provenance.** Every pair has a `source`. Pairs from a curated dictionary (Hebrew Wiktionary) may be imported as `approved` by the import script's rule; pairs mined from other text or suggested by a model go in as `candidate` until a human approves them. Never import data without recording its source and licence. Wiktionary data is CC BY-SA 4.0 and keeps the on-site attribution.
 5. **Hebrew only for players.** No English in player-facing text, including errors and share text. All strings live in `src/i18n/he.ts`; no hard-coded Hebrew in components.
 6. **Privacy.** No accounts, cookies for tracking, analytics, or per-user data on the server. Player state stays in the browser's `localStorage`. Adding any analytics needs the owner's explicit go-ahead and must be aggregate only.
-7. **No future puzzles to the client.** API routes refuse dates after today (game time zone). The reference solution is only returned once the puzzle is solved.
-8. **No secrets in the repo.** Configuration goes in Vercel environment variables.
+7. **Deploys come from `main`.** A push to `main` deploys to GitHub Pages once the checks pass, so `main` must always be green. The schedule and solutions ship to the browser; that is accepted (SPEC §8), but the UI shows the solution only after the puzzle is solved.
+8. **No secrets in the repo or the site.** Everything in `public/` and the build is public.
 
 ## Conventions
 
@@ -56,7 +56,7 @@ Run `pnpm typecheck && pnpm test && pnpm data:validate` before every commit.
 
 ### Time
 
-- The game day is the calendar day in Asia/Jerusalem (`src/lib/dates.ts`). Compute it on the server; never trust the client clock to choose the puzzle.
+- The game day is the calendar day in Asia/Jerusalem (`src/lib/dates.ts`), computed in the browser with that time zone, never with the device's own zone.
 
 ### RTL and UI
 

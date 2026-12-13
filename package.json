@@ -5,13 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "build": "tsx scripts/build-client-data.ts && next build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "data:validate": "tsx scripts/validate-data.ts",
     "data:import-wiktionary": "tsx scripts/import-wiktionary.ts",
-    "puzzles:generate": "tsx scripts/generate-puzzles.ts"
+    "puzzles:generate": "tsx scripts/generate-puzzles.ts",
+    "predev": "tsx scripts/build-client-data.ts"
   },
   "dependencies": {
     "next": "^16.5.1",

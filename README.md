@@ -26,16 +26,18 @@ Needs Node 22+ and pnpm.
 
 ```bash
 pnpm install
-pnpm dev                # http://localhost:3000
+pnpm dev                # http://localhost:3000 (builds public/data/game.json first)
 pnpm test               # unit tests
 pnpm typecheck
 pnpm data:validate      # data checks, incl. winnability of every upcoming puzzle
-pnpm build
+pnpm build              # static site in out/
 ```
 
 ## Deploying
 
-Import the repository in Vercel as a Next.js project; no environment variables are needed. The puzzle changes at midnight Asia/Jerusalem.
+The game is a static site on GitHub Pages: https://adirejpg.github.io/PairLink/
+
+Every push to `main` runs typecheck, tests, data validation and the build, then deploys (`.github/workflows/pages.yml`). Pages must be set to deploy from **GitHub Actions** in the repo's Settings → Pages. The puzzle changes at midnight Asia/Jerusalem.
 
 ## Data
 
@@ -68,10 +70,10 @@ pnpm puzzles:generate 90    # append 90 more days; existing puzzles never change
 ## Layout
 
 ```
-app/               Next.js pages, the game component and API routes (/api/move, /api/hint)
+app/               Next.js page and the game component (moves are checked in the browser)
 src/i18n/he.ts     every player-facing string (Hebrew only)
 src/lib/           normalization, pair graph, move validation, puzzle generator, data loading
-scripts/           validate-data, generate-puzzles, import-wiktionary
+scripts/           validate-data, generate-puzzles, import-wiktionary, build-client-data
 data/              pairs, aliases, puzzle schedule
 tests/             Vitest unit tests
 ```

@@ -8,3 +8,4 @@ next-env.d.ts
 .vercel
 *.xml
 *.xml.bz2
+public/data/

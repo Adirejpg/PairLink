@@ -135,7 +135,7 @@ Schema, ids, sorting, single Hebrew words, two-word phrases, duplicates in eithe
 - One puzzle per calendar day in **Asia/Jerusalem**, the same for everyone, numbered from #1 on 2026-12-13.
 - Puzzles are generated ahead (`pnpm puzzles:generate`) into `data/puzzles.json` with a reference solution.
 - **Published puzzles are immutable.** `--regenerate-future` rebuilds only puzzles after today, e.g. after a large data import.
-- The server picks "today" from the game time zone, never from the client clock, and refuses moves on future puzzles. The schedule sits in the repository, so anyone who can read the repo can see future puzzles; at the current scale (a few dozen players, nobody cheating on purpose) that is accepted.
+- The browser picks "today" as the calendar day in Asia/Jerusalem. The whole schedule, including future puzzles and solutions, ships with the site and sits in the public repository; at the current scale (a few dozen players, nobody cheating on purpose) the owner accepted that.
 
 ## 9. Scoring and sharing
 
@@ -155,9 +155,10 @@ Schema, ids, sorting, single Hebrew words, two-word phrases, duplicates in eithe
 
 ## 10. Architecture
 
-- Next.js (App Router) + TypeScript, deployed on Vercel. pnpm. Vitest for tests.
-- Moves and hints are checked in server routes (`/api/move`, `/api/hint`), so the pair graph and solutions are not shipped to the browser. The data stays as plain files in the repo, so the owner can read and edit it directly.
-- No database, no accounts, no analytics in v1. If analytics are ever added they must be aggregate only, with no per-user data, and need the owner's go-ahead.
+- Next.js (App Router) + TypeScript, exported as a **static site** and hosted on **GitHub Pages** at `https://adirejpg.github.io/PairLink/`. pnpm. Vitest for tests.
+- GitHub Pages has no server, so moves and hints are checked in the browser. The build turns the data files into `public/data/game.json` (approved pairs, aliases, schedule), which the page loads once. The data stays as plain files in the repo, so the owner can read and edit it directly.
+- Every push to `main` runs the checks and redeploys. A daily scheduled run re-checks the data and upcoming puzzles.
+- No server, no database, no accounts, no analytics in v1. If analytics are ever added they must be aggregate only, with no per-user data, and need the owner's go-ahead.
 - System font stack (Heebo/Rubik/Assistant when installed): no third-party font requests.
 
 ## 11. UI and accessibility
