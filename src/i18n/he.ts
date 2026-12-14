@@ -30,6 +30,25 @@ export const he = {
   solvedText: (steps: number, par: number) =>
     steps === par ? `פתרת ב־${steps} צעדים, הדרך הקצרה ביותר!` : `פתרת ב־${steps} צעדים. הדרך הקצרה ביותר: ${par}.`,
   shortestPath: "דרך קצרה אפשרית",
+  routesSummary: (count: number, par: number, mine: boolean) =>
+    mine
+      ? count === 1
+        ? "מצאת את הדרך הקצרה היחידה!"
+        : `מצאת אחת מ־${count} הדרכים הקצרות ביותר`
+      : count === 1
+        ? `הדרך הקצרה ביותר (${par} צעדים)`
+        : `יש ${count} דרכים קצרות של ${par} צעדים`,
+  otherRoutes: "דרכים קצרות אחרות",
+  yourRoute: "הדרך שלך",
+  moreRoutes: (n: number) => (n === 1 ? "ועוד דרך אחת" : `ועוד ${n} דרכים`),
+  didYouMean: "אולי התכוונתם ל:",
+  unknownTypo: "המילה הזו לא במאגר שלנו. אולי שגיאת הקלדה?",
+  gap: (between: number) =>
+    between === 1
+      ? "המילה במאגר, אבל עוד לא מתחברת לשרשרת. חסרה מילה אחת באמצע."
+      : between <= 3
+        ? `המילה במאגר, אבל עוד לא מתחברת לשרשרת. חסרות ${between} מילים באמצע.`
+        : "המילה במאגר, אבל היא עוד רחוקה מהשרשרת.",
   share: "העתקת תוצאה",
   copied: "התוצאה הועתקה",
   shareText: (n: number, attempts: number, time: string, steps: number, par: number, hint: boolean, routeWords: number) =>
@@ -59,10 +78,10 @@ export const he = {
   credits: "נתוני הצירופים מבוססים בחלקם על ויקימילון, ברישיון CC BY-SA 4.0.",
   errors: {
     not_single_word: "יש להקליד מילה אחת בעברית",
-    unknown_word: "המילה לא מוכרת לנו",
+    unknown_word: "המילה הזו עוד לא במאגר שלנו",
     already_in_chain: "המילה כבר בשרשרת",
     start_word_used: "אי אפשר להמשיך ממילת הפתיחה",
-    no_pair: "לא מצאנו צירוף עם אף מילה בשרשרת",
+    no_pair: "המילה במאגר, אבל אין לה צירוף עם אף מילה בשרשרת",
     bad_chain: "משהו השתבש. נסו לרענן את הדף.",
     network: "אין חיבור כרגע. נסו שוב.",
   } satisfies Record<MoveError | "network", string>,

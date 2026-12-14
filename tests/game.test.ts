@@ -179,3 +179,32 @@ describe("countShortestRoutes", () => {
     expect(countShortestRoutes(g, "א", "ה", 2)).toBe(0);
   });
 });
+
+describe("shortestRoutes", () => {
+  it("lists every shortest solution, start first, none through the start word", async () => {
+    const { shortestRoutes } = await import("@/src/lib/game");
+    const mk = (id: string, a: string, b: string): Pair => ({ id, first: a, second: b, phrase: `${a} ${b}`, status: "approved", source: "t" });
+    const h = buildGraph([mk("p_1", "א", "ב"), mk("p_2", "א", "ג"), mk("p_3", "ב", "ד"), mk("p_4", "ג", "ד"), mk("p_5", "ד", "ה"), mk("p_6", "ב", "ז"), mk("p_7", "ז", "ה")], []);
+    const routes = shortestRoutes(h, "א", "ה").map((r) => r.join("-"));
+    expect(routes.sort()).toEqual(["א-ב-ד-ה", "א-ב-ז-ה", "א-ג-ד-ה"]);
+    expect(shortestRoutes(h, "א", "ה", 1)).toHaveLength(1);
+  });
+});
+
+describe("missInfo", () => {
+  it("offers a known word one letter away for an unknown word", async () => {
+    const { missInfo } = await import("@/src/lib/game");
+    // "קפ" is a typo of קפה, which links to the start word כוס.
+    const info = missInfo(g, ["כוס"], "קפ", "unknown_word");
+    expect(info).toEqual({ kind: "did_you_mean", words: ["קפה"] });
+    expect(missInfo(g, ["כוס"], "זברה", "unknown_word")).toEqual({ kind: "none" });
+  });
+
+  it("says how many words are missing between a known word and the chain", async () => {
+    const { missInfo } = await import("@/src/lib/game");
+    // From כוס: כוס–קפה–בית–חולים, so חולים is two words away from linking.
+    expect(missInfo(g, ["כוס"], "חולים", "no_pair")).toEqual({ kind: "gap", between: 2 });
+    // After the first move the chain links from יין: יין–בית–ספר leaves one word missing.
+    expect(missInfo(g, ["כוס", "יין"], "ספר", "no_pair")).toEqual({ kind: "gap", between: 1 });
+  });
+});

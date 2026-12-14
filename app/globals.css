@@ -697,6 +697,55 @@ a:focus-visible {
   position: relative;
 }
 
+.solution-route {
+  padding: 0.45rem 0.5rem;
+  border-radius: 14px;
+}
+
+.solution-route + .solution-route {
+  margin-block-start: 0.35rem;
+}
+
+.solution-route.mine {
+  background: color-mix(in srgb, var(--accent, #6d5dfc) 10%, transparent);
+  outline: 1.5px solid color-mix(in srgb, var(--accent, #6d5dfc) 35%, transparent);
+}
+
+.solution-tag {
+  margin: 0 0 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--accent, #6d5dfc);
+}
+
+.solution-more {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.suggest {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.2rem 0 0.4rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.suggest-word {
+  font: inherit;
+  font-weight: 700;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--accent, #6d5dfc);
+  background: transparent;
+  color: var(--accent, #6d5dfc);
+  cursor: pointer;
+}
+
 .solution-path li + li::before {
   content: "";
   position: absolute;

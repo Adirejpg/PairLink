@@ -112,3 +112,67 @@ export function shortestRoute(g: PairGraph, chain: string[], target: string): Li
   }
   return route.reverse();
 }
+
+/**
+ * Shortest solutions of a puzzle, start word first, up to `limit` of them, in a stable order.
+ * Same rules as play: the start word is left behind after the first move (SPEC §6).
+ */
+export function shortestRoutes(g: PairGraph, start: string, target: string, limit = 50): string[][] {
+  const s = wordKey(start);
+  const t = wordKey(target);
+  const { dist } = bfs(g, [t], new Set([s]));
+  const firsts = [...(g.adj.get(s) ?? [])].filter((n) => dist.has(n));
+  if (firsts.length === 0) return [];
+  const best = Math.min(...firsts.map((n) => dist.get(n)!));
+  const out: string[][] = [];
+  const walk = (path: string[]) => {
+    if (out.length >= limit) return;
+    const cur = path[path.length - 1];
+    if (cur === t) {
+      out.push(path.map((k) => g.display.get(k)!));
+      return;
+    }
+    const d = dist.get(cur)!;
+    for (const n of [...(g.adj.get(cur) ?? [])].sort()) if (dist.get(n) === d - 1) walk([...path, n]);
+  };
+  for (const n of firsts.filter((f) => dist.get(f) === best).sort()) walk([s, n]);
+  return out;
+}
+
+/** True when two words are one letter apart (a letter added, removed or changed). */
+function oneEditApart(a: string, b: string): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+
+export type MissInfo =
+  | { kind: "did_you_mean"; words: string[] }
+  | { kind: "gap"; between: number }
+  | { kind: "none" };
+
+/**
+ * Something useful to say about a rejected word. An unknown word may be a typo of a word that
+ * links to the chain ("did you mean"); a known word that doesn't link yet gets how many words
+ * are missing between it and the chain.
+ */
+export function missInfo(g: PairGraph, chain: string[], input: string, error: MoveError): MissInfo {
+  const chainKeys = chain.map(wordKey);
+  const sources = eligible(chainKeys);
+  const blocked = chainKeys.length === 1 ? new Set<string>() : new Set([chainKeys[0]]);
+  if (error === "unknown_word") {
+    const k = wordKey(input);
+    const links = (w: string) => sources.some((c) => hasEdge(g, c, w));
+    const near = [...g.adj.keys()].filter((w) => !chainKeys.includes(w) && oneEditApart(k, w));
+    const words = [...near.filter(links), ...near.filter((w) => !links(w))].slice(0, 2);
+    return words.length ? { kind: "did_you_mean", words: words.map((w) => g.display.get(w)!) } : { kind: "none" };
+  }
+  if (error === "no_pair") {
+    const w = wordCandidates(g, input)[0];
+    const d = w === undefined ? undefined : bfs(g, sources, new Set([...blocked, ...chainKeys.filter((c) => !sources.includes(c))])).dist.get(w);
+    return d !== undefined && d >= 2 ? { kind: "gap", between: d - 1 } : { kind: "none" };
+  }
+  return { kind: "none" };
+}

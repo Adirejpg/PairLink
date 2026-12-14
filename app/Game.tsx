@@ -4,9 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { he } from "@/src/i18n/he";
 import { type GameData, graphFromGameData } from "@/src/lib/client-data";
 import type { Puzzle } from "@/src/lib/data";
-import { type Link, nextWordHint, shortestRoute, validateMove } from "@/src/lib/game";
+import { type Link, missInfo, nextWordHint, shortestRoute, shortestRoutes, validateMove } from "@/src/lib/game";
 import { addDays, gameDate } from "@/src/lib/dates";
-import type { PairGraph } from "@/src/lib/graph";
+import { countShortestRoutes, type PairGraph } from "@/src/lib/graph";
+import { wordKey } from "@/src/lib/normalize";
 import { missingPairUrl } from "@/src/lib/report";
 import { ArrowIcon, BulbIcon, ChainIcon, CompassIcon, FlagIcon, ShareIcon } from "./icons";
 
@@ -100,6 +101,8 @@ export function Game({ graph, puzzle }: Props) {
   const [messageKind, setMessageKind] = useState<"info" | "error" | "success">("info");
   // The last word rejected as unknown or unpaired, offered for a missing-pair report.
   const [rejected, setRejected] = useState<string | null>(null);
+  // Known words one letter away from a rejected unknown word, offered as a tap.
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [confirmRoute, setConfirmRoute] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -155,6 +158,19 @@ export function Game({ graph, puzzle }: Props) {
     [wantRoute, graph, chainText, target],
   );
 
+  // After a solve: every shortest route (up to 50), the player's own first when it is one of them.
+  const isSolved = Boolean(state && state.solvedAt !== null);
+  const routes = useMemo(() => {
+    if (!isSolved) return null;
+    const all = shortestRoutes(graph, start, target, 50);
+    if (all.length === 0) return null;
+    const played = chainText.split("|").map(wordKey);
+    const at = all.findIndex((r) => r.length === played.length && r.every((w, i) => wordKey(w) === played[i]));
+    const list = at > 0 ? [all[at], ...all.filter((_, i) => i !== at)] : all;
+    const count = all.length < 50 ? all.length : countShortestRoutes(graph, wordKey(start), wordKey(target), all[0].length - 1);
+    return { list, count, mine: at >= 0 ? 0 : -1 };
+  }, [isSolved, graph, start, target, chainText]);
+
   if (!state) return <section className="game loading" aria-busy="true"><div className="board card skeleton" /></section>;
 
   const chain = [start, ...state.links.map((l) => l.word)];
@@ -170,7 +186,12 @@ export function Game({ graph, puzzle }: Props) {
     inputRef.current?.focus();
     if (!result.ok) {
       setState({ ...state, attempts });
-      say(he.errors[result.error], "error");
+      const miss = missInfo(graph, chain, word, result.error);
+      say(
+        miss.kind === "gap" ? he.gap(miss.between) : miss.kind === "did_you_mean" ? he.unknownTypo : he.errors[result.error],
+        "error",
+      );
+      setSuggestions(miss.kind === "did_you_mean" ? miss.words : []);
       setRejected(result.error === "unknown_word" || result.error === "no_pair" ? word : null);
       return;
     }
@@ -194,6 +215,7 @@ export function Game({ graph, puzzle }: Props) {
     setState(next);
     setInput("");
     setRejected(null);
+    setSuggestions([]);
     say(""); // a solve is celebrated by the result card
   }
 
@@ -326,6 +348,26 @@ export function Game({ graph, puzzle }: Props) {
         {message}
       </p>
 
+      {suggestions.length > 0 && !solved && (
+        <p className="suggest">
+          {he.didYouMean}
+          {suggestions.map((w) => (
+            <button
+              key={w}
+              type="button"
+              className="suggest-word"
+              onClick={() => {
+                setInput(w);
+                setSuggestions([]);
+                inputRef.current?.focus();
+              }}
+            >
+              {w}
+            </button>
+          ))}
+        </p>
+      )}
+
       {rejected && !solved && (
         <p className="report">
           <FlagIcon className="icon-sm" />
@@ -419,16 +461,22 @@ export function Game({ graph, puzzle }: Props) {
               </dd>
             </div>
           </dl>
-          {state.solution && (
+          {routes && routes.list.length > 0 && (
             <div className="solution">
-              <p className="solution-label">{he.shortestPath}</p>
-              <ol className="solution-path">
-                {state.solution.map((w) => (
-                  <li key={w} className="bead bead-small">
-                    {w}
-                  </li>
-                ))}
-              </ol>
+              <p className="solution-label">{he.routesSummary(routes.count, state.par ?? routes.list[0].length - 1, routes.mine >= 0)}</p>
+              {routes.list.slice(0, 3).map((r, i) => (
+                <div key={r.join("|")} className={`solution-route${i === routes.mine ? " mine" : ""}`}>
+                  {i === routes.mine && <p className="solution-tag">{he.yourRoute}</p>}
+                  <ol className="solution-path" aria-label={i === routes.mine ? he.yourRoute : undefined}>
+                    {r.map((w) => (
+                      <li key={w} className="bead bead-small">
+                        {w}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ))}
+              {routes.count > 3 && <p className="solution-more">{he.moreRoutes(routes.count - 3)}</p>}
             </div>
           )}
           <button type="button" className="share" onClick={share}>

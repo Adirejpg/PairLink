@@ -55,11 +55,12 @@ After move 1, adding `מים` is rejected: it only pairs with the start word (`�
 | Situation | Message |
 |---|---|
 | Not a single Hebrew word | `יש להקליד מילה אחת בעברית` |
-| Unknown word | `המילה לא מוכרת לנו` |
+| Unknown word | `המילה הזו עוד לא במאגר שלנו`; when a known word is one letter away, `המילה הזו לא במאגר שלנו. אולי שגיאת הקלדה?` with up to two such words to tap (ones that link to the chain first) |
 | Word already in chain | `המילה כבר בשרשרת` |
 | Pairs only with the start word (after move 1) | `אי אפשר להמשיך ממילת הפתיחה` |
-| No pair with any eligible word | `לא מצאנו צירוף עם אף מילה בשרשרת` |
+| No pair with any eligible word | `המילה במאגר, אבל אין לה צירוף עם אף מילה בשרשרת`; when it can be reached, how many words are missing between it and the chain (1–3), or that it is still far from the chain |
 
+Unknown and unpaired words also offer the missing-pair report link.
 All strings live in `src/i18n/he.ts`.
 
 ## 5. Hebrew text handling
@@ -145,7 +146,7 @@ Schema, ids, sorting, single Hebrew words, two-word phrases, duplicates in eithe
 - **Score = attempts and time.** Attempts count every submitted word, valid or not. Time runs from first opening the day's puzzle until it is solved. Steps and par are shown alongside.
 - **One optional hint** per puzzle: the first letter of the next word on a shortest route from the current chain. Using it is shown in the result.
 - **Show the way** ("תקועים? הראו לי את הדרך"), for a player who has wandered off: each tap reveals the next word of a shortest way to finish from the chain as it is now, with the pair it makes and how many words are left (the first tap asks for confirmation). It follows the move rules (no going back through the start word, no repeats). After every move the route is worked out again and nothing of it is shown until the next tap. The player still types the words in, and the result says how many words were revealed.
-- After solving, the player sees one shortest solution.
+- After solving, the player sees how many shortest routes there are and up to three of them. When the player's own chain is one of them it is shown first and marked ("מצאת אחת מ־4 הדרכים הקצרות ביותר").
 - Share text (copied to the clipboard), e.g.:
 
   ```
