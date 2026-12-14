@@ -63,6 +63,7 @@ Run `pnpm typecheck && pnpm test && pnpm data:validate` before every commit.
 - `<html lang="he" dir="rtl">`. CSS logical properties only (`margin-inline-start`, `padding-block`, `text-align: start`); no `left`/`right`.
 - Look and feel: colours, radii and shadows are CSS variables at the top of `app/globals.css` (light and dark). The font is Rubik, bundled from `@fontsource-variable/rubik`. Icons are inline SVG in `app/icons.tsx`. Every animation is switched off under `prefers-reduced-motion`.
 - App icon: `python3 scripts/make-icons.py` (Pillow) draws the home-screen icons and favicons into public/. The web manifest is app/manifest.ts; public paths in it and in layout metadata need the base path prefix.
+- Missing-pair reports: `.github/workflows/missing-pairs.yml` reads the open issues labelled `missing-pair` (filed from the link in the game) and keeps one pull request, branch `reported-pairs`, that adds their pairs with source `player-report`. Parsing is in `src/lib/reports.ts` (tested); report text is untrusted, so it is only read through the API into a file, never put into a shell command. The pull request is rebuilt from main nightly; puzzles after today are rebuilt only when the new pairs break their par.
 - Mobile first; test with the native Hebrew keyboard.
 - Labelled inputs, visible focus, feedback through the ARIA live region.
 - No third-party requests (fonts, scripts) without a reason in the PR.

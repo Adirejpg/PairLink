@@ -10,6 +10,7 @@
     "test": "vitest run",
     "data:validate": "tsx scripts/validate-data.ts",
     "data:import-wiktionary": "tsx scripts/import-wiktionary.ts",
+    "data:add-reported": "tsx scripts/add-reported-pairs.ts",
     "puzzles:generate": "tsx scripts/generate-puzzles.ts",
     "predev": "tsx scripts/build-client-data.ts"
   },

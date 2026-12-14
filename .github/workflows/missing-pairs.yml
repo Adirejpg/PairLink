@@ -1,0 +1,89 @@
+name: Missing-pair reports
+# Turns the open "missing pair" reports (issues with the missing-pair label, filed from the link
+# in the game) into one pull request that adds their pairs. Nothing reaches the game until a
+# person merges it. Reports are untrusted text from anyone: they are read only through the API
+# into a file and parsed by scripts/add-reported-pairs.ts, never pasted into a shell command.
+#
+# The pull request is rebuilt from main and the open reports on every run, and every night just
+# after midnight Israel time, so it always matches today's puzzles. To leave a pair out, close
+# its report.
+on:
+  issues:
+    types: [opened, edited, reopened, labeled, closed]
+  schedule:
+    - cron: "5 22 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+concurrency:
+  group: missing-pairs
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+env:
+  BRANCH: reported-pairs
+jobs:
+  pairs:
+    if: github.event_name != 'issues' || contains(github.event.issue.labels.*.name, 'missing-pair')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Read the open reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/${{ github.repository }}/issues?state=open&labels=missing-pair&per_page=100" > "$RUNNER_TEMP/issues.json"
+      - name: Add their pairs
+        run: pnpm -s data:add-reported "$RUNNER_TEMP/issues.json" "$RUNNER_TEMP/pr-body.md" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check the data, rebuilding puzzles after today only if the new pairs need it
+        run: |
+          if git diff --quiet -- data; then exit 0; fi
+          if ! pnpm -s data:validate > "$RUNNER_TEMP/validate.txt" 2>&1; then
+            cat "$RUNNER_TEMP/validate.txt"
+            pnpm -s puzzles:generate 365 --regenerate-future
+            pnpm -s data:validate
+            printf '\nThe new pairs changed the shortest route of some upcoming puzzles, so puzzles after today were rebuilt. Today'"'"'s puzzle is unchanged. This pull request is rebuilt every night, so it is always safe to merge on the day.\n' >> "$RUNNER_TEMP/pr-body.md"
+          fi
+      - run: pnpm test
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          printf '\n_Made by the Missing-pair reports workflow. Its checks (data, tests) ran in that workflow._\n' >> "$RUNNER_TEMP/pr-body.md"
+          pr=$(gh api "repos/$REPO/pulls?head=$OWNER:$BRANCH&state=open" --jq '.[0].number // empty')
+          if git diff --quiet -- data; then
+            echo "No new pairs to add." | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ -n "$pr" ]; then
+              gh api -X PATCH "repos/$REPO/pulls/$pr" -f state=closed > /dev/null
+              echo "Closed pull request #$pr: nothing left to add." | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b "$BRANCH"
+          git add data
+          git commit -q -m "data: add pairs from missing-pair reports"
+          git push -q -f origin "$BRANCH"
+          if [ -n "$pr" ]; then
+            gh api -X PATCH "repos/$REPO/pulls/$pr" -F body=@"$RUNNER_TEMP/pr-body.md" > /dev/null
+            echo "Updated pull request #$pr." | tee -a "$GITHUB_STEP_SUMMARY"
+          elif gh api "repos/$REPO/pulls" -f title="Add pairs from missing-pair reports" -f head="$BRANCH" -f base=main -F body=@"$RUNNER_TEMP/pr-body.md" --jq '"Opened pull request #\(.number)."' | tee -a "$GITHUB_STEP_SUMMARY"; then
+            :
+          else
+            echo "Could not open the pull request (Settings > Actions > General > 'Allow GitHub Actions to create and approve pull requests' may be off). Open it here: ${{ github.server_url }}/$REPO/compare/main...$BRANCH?expand=1" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/pr-body.md" >> "$GITHUB_STEP_SUMMARY"
