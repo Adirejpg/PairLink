@@ -167,3 +167,15 @@ describe("shortestRoute", () => {
     expect(shortestRoute(g, ["כוס"], "טוב")).toBeNull();
   });
 });
+
+describe("countShortestRoutes", () => {
+  it("counts every shortest solution and none through the start word", async () => {
+    const { buildGraph, countShortestRoutes } = await import("@/src/lib/graph");
+    const mk = (id: string, a: string, b: string) => ({ id, first: a, second: b, phrase: `${a} ${b}`, status: "approved" as const, source: "t" });
+    // start א: two first moves (ב, ג) both reach ד, which reaches the target ה. A shortcut back
+    // through the start (ו–א–ה) must not count.
+    const g = buildGraph([mk("p_1", "א", "ב"), mk("p_2", "א", "ג"), mk("p_3", "ב", "ד"), mk("p_4", "ג", "ד"), mk("p_5", "ד", "ה"), mk("p_6", "ב", "ז"), mk("p_7", "ז", "ה")], []);
+    expect(countShortestRoutes(g, "א", "ה", 3)).toBe(3); // א-ב-ד-ה, א-ג-ד-ה, א-ב-ז-ה
+    expect(countShortestRoutes(g, "א", "ה", 2)).toBe(0);
+  });
+});

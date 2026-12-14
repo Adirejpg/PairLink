@@ -85,7 +85,9 @@ The chain only grows and any non-start chain word may be extended, so the target
 Generator constraints:
 
 - The target is not a direct neighbour of the start word.
-- Par is 3–5: 3 on Sunday and Monday, 4 Tuesday to Thursday, 5 on Friday and Saturday (harder toward the weekend). If no puzzle fits the wanted par, the nearest par in 3–5 is used.
+- Par is 3–5: 3 Sunday to Tuesday, 4 on Wednesday and Thursday, 5 on Friday and Saturday (harder toward the weekend). If no puzzle fits the wanted par, the nearest par in 3–5 is used.
+- The target word is part of at least 5 approved pairs, so many routes lead to it.
+- A puzzle should have at least 3 different shortest solutions, or 2 if none fits that par; a puzzle with a single shortest solution is used only when nothing else fits. Difficulty comes from the number of steps, not from hunting for one hidden route.
 - The start word has at least 3 pairs; the target at least 2.
 - Start and target words are not reused within 60 days where the data allows; the window shrinks (21, 7, 0 days) only when it has to.
 - Play-time validation uses exactly the same approved pairs as the generator.

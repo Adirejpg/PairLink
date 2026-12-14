@@ -1,18 +1,21 @@
 // Daily puzzle generation (SPEC §6, §8). Deterministic: same data + same dates = same puzzles.
 import type { Puzzle } from "./data";
 import { addDays, weekday } from "./dates";
-import { type PairGraph, bfs, checkPuzzle } from "./graph";
+import { type PairGraph, bfs, checkPuzzle, countShortestRoutes } from "./graph";
 import { wordKey } from "./normalize";
 
 export const MIN_START_DEGREE = 3;
-export const MIN_TARGET_DEGREE = 2;
+/** A target must be part of this many phrases, so there are many ways to reach it. */
+export const MIN_TARGET_DEGREE = 5;
+/** Wanted number of different shortest solutions; relaxed to 2 for the same par, and to 1 only if nothing else fits. */
+export const MIN_SHORTEST_ROUTES = 3;
 export const RECENT_WINDOW_DAYS = 60;
 
 /** Desired par by day of week (Israeli week starts on Sunday): harder toward the weekend. */
 export function desiredPar(date: string): number {
   const d = weekday(date);
-  if (d <= 1) return 3; // Sun, Mon
-  if (d <= 4) return 4; // Tue-Thu
+  if (d <= 2) return 3; // Sun-Tue
+  if (d <= 4) return 4; // Wed, Thu
   return 5; // Fri, Sat
 }
 
@@ -84,8 +87,15 @@ export function generatePuzzle(
     [...g.adj.keys()].filter((k) => deg(k) >= MIN_START_DEGREE && !recent.has(k) && inCore(k)).sort(),
     rand,
   );
-  // Try the wanted par first, then fall back toward easier and harder ones within 3..5.
-  for (const par of [want, want - 1, want + 1, want - 2, want + 2].filter((p) => p >= 3 && p <= 5)) {
+  // Try the wanted par first, then easier and harder ones within 3..5. For each par, prefer
+  // puzzles with several shortest solutions, so a player isn't hunting for the one route; a
+  // single-route puzzle is the last resort.
+  const pars = [want, want - 1, want + 1, want - 2, want + 2].filter((p) => p >= 3 && p <= 5);
+  const tries = [
+    ...pars.flatMap((par) => [MIN_SHORTEST_ROUTES, 2].map((minRoutes) => ({ par, minRoutes }))),
+    ...pars.map((par) => ({ par, minRoutes: 1 })),
+  ];
+  for (const { par, minRoutes } of tries) {
     for (const s of starts) {
       const { usable, dist } = startInfo(g, s);
       if (!usable) continue;
@@ -95,7 +105,7 @@ export function generatePuzzle(
         .sort();
       for (const t of shuffle(targets, rand)) {
         const check = checkPuzzle(g, s, t);
-        if (check.winnable && check.par === par && check.solution) {
+        if (check.winnable && check.par === par && check.solution && countShortestRoutes(g, s, t, par) >= minRoutes) {
           return {
             number,
             date,

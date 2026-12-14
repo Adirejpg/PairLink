@@ -41,6 +41,7 @@ describe("generator", () => {
 
   it("aims for harder puzzles toward the weekend", () => {
     expect(desiredPar("2030-01-06")).toBe(3); // Sunday
+    expect(desiredPar("2030-01-08")).toBe(3); // Tuesday
     expect(desiredPar("2030-01-09")).toBe(4); // Wednesday
     expect(desiredPar("2030-01-11")).toBe(5); // Friday
   });

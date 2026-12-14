@@ -123,6 +123,24 @@ export interface PuzzleCheck {
  * The SPEC §6 invariant: every first move (neighbour of start) must reach the target in the
  * graph with the start word removed. Also computes par and one shortest solution.
  */
+/**
+ * How many different shortest solutions a puzzle has (capped at `cap`): paths of `par` links
+ * from start to target that leave the start word behind after the first move (SPEC §6).
+ */
+export function countShortestRoutes(g: PairGraph, start: string, target: string, par: number, cap = 1000): number {
+  const { dist } = bfs(g, [target], new Set([start]));
+  const ways = new Map<string, number>([[target, 1]]);
+  const byDist = [...dist.entries()].filter(([, d]) => d > 0 && d < par).sort((a, b) => a[1] - b[1]);
+  for (const [n, d] of byDist) {
+    let w = 0;
+    for (const m of g.adj.get(n) ?? []) if (dist.get(m) === d - 1) w += ways.get(m) ?? 0;
+    ways.set(n, Math.min(w, cap));
+  }
+  let total = 0;
+  for (const n of g.adj.get(start) ?? []) if (dist.get(n) === par - 1) total += ways.get(n) ?? 0;
+  return Math.min(total, cap);
+}
+
 export function checkPuzzle(g: PairGraph, start: string, target: string): PuzzleCheck {
   const firstMoves = [...(g.adj.get(start) ?? [])];
   if (!g.adj.has(target) || firstMoves.length === 0 || start === target) {
